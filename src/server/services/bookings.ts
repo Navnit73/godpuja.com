@@ -12,6 +12,9 @@ import { dupKey, escapeRegex, isId, iso } from "../utils";
 import { defer } from "./notifications";
 import { notifyBookingCreated, notifyBookingUpdate } from "./booking-notifications";
 import { nextNumber } from "./sequence";
+import { recordLedger } from "./ledger";
+import { BOOKING_PAY_HOLD_MS, markEventOnce, payProblem, refundBookingOnRazorpay } from "./booking-payments";
+import { razorpayEnabled } from "../payments/razorpay";
 import { isTempleScoped } from "@/lib/roles";
 import {
   BOOKING_STATUS_LABEL, isActiveBooking, nextStatus, staffActionsFor, type BookingPaymentStatus, type BookingStatus, type CustomerAction, type StaffAction,
@@ -88,7 +91,10 @@ export async function createTempleBooking(user: Customer, input: TempleBookingIn
   }
   const details = devoteeDetails(input, service.requiredFields);
   const amount = bookingAmount(service, input.offering);
-  const status: BookingStatus = service.confirmationMode === "instant" ? "confirmed" : "pending_confirmation";
+  const confirmed: BookingStatus = service.confirmationMode === "instant" ? "confirmed" : "pending_confirmation";
+  // Online payment required (and possible): hold the place in `pending_payment` until paid (PRD §6.6).
+  const holdForPayment = service.onlinePayment === "required" && !!amount && razorpayEnabled();
+  const status: BookingStatus = holdForPayment ? "pending_payment" : confirmed;
   const reference = await nextNumber("BK", "booking", now);
 
   const session = await mongoose.startSession();
@@ -106,8 +112,8 @@ export async function createTempleBooking(user: Customer, input: TempleBookingIn
         contact: { name: input.contact.name, email: user.email, phone: input.contact.phone },
         temple: temple._id, service: service._id, slot: slot._id, templeName: temple.name, serviceName: service.name,
         startsAt: slot.startsAt, timezone: temple.timezone, durationMinutes: service.durationMinutes,
-        pricingModel: service.pricingModel, amount, currency: service.currency, payment: { status: paymentOf(amount), paidAt: null, refundedAt: null },
-        history: [{ from: null, to: status, action: "created", note: status === "confirmed" ? "Booked and confirmed" : "Booking requested", by: SYSTEM, at: now }],
+        pricingModel: service.pricingModel, amount, currency: service.currency, payment: { status: paymentOf(amount), paidAt: null, refundedAt: null, ...(holdForPayment ? { payBy: new Date(now.getTime() + BOOKING_PAY_HOLD_MS), confirmTo: confirmed } : {}) },
+        history: [{ from: null, to: status, action: "created", note: status === "confirmed" ? "Booked and confirmed" : status === "pending_payment" ? "Place held for 30 minutes for online payment" : "Booking requested", by: SYSTEM, at: now }],
       }], { session });
       await BookingDetails.create([{ booking: b._id, ...details, instructions: input.instructions, language: service.language, venue: null, meeting: "" }], { session });
       result = { id: String(b._id), reference, status, created: true };
@@ -168,7 +174,7 @@ export async function createPanditRequest(user: Customer, input: PanditRequestIn
 export type BookingView = {
   id: string; reference: string; type: BookingDoc["type"]; status: BookingStatus; statusLabel: string; templeName: string; serviceName: string; category: string;
   templeId: string | null; serviceId: string | null; providerName: string; startsAt: string; timezone: string; durationMinutes: number;
-  pricingModel: string; amount: number | null; currency: string; payment: { status: BookingPaymentStatus; paidAt: string | null; refundedAt: string | null };
+  pricingModel: string; amount: number | null; currency: string; payment: { status: BookingPaymentStatus; paidAt: string | null; refundedAt: string | null; method: string; payBy: string | null };
   message: string; contact: { name: string; email: string; phone: string }; createdAt: string; updatedAt: string;
   history: { from: BookingStatus | null; to: BookingStatus; action: string; note: string; by: string; at: string }[];
 };
@@ -176,7 +182,7 @@ const toView = (b: BookingDoc): BookingView => ({
   id: String(b._id), reference: b.reference, type: b.type, status: b.status, statusLabel: BOOKING_STATUS_LABEL[b.status], templeName: b.templeName, serviceName: b.serviceName,
   category: b.category, templeId: b.temple ? String(b.temple) : null, serviceId: b.service ? String(b.service) : null, providerName: b.providerName,
   startsAt: b.startsAt.toISOString(), timezone: b.timezone, durationMinutes: b.durationMinutes, pricingModel: b.pricingModel, amount: b.amount ?? null, currency: b.currency,
-  payment: { status: b.payment.status, paidAt: iso(b.payment.paidAt), refundedAt: iso(b.payment.refundedAt) }, message: b.message, contact: b.contact,
+  payment: { status: b.payment.status, paidAt: iso(b.payment.paidAt), refundedAt: iso(b.payment.refundedAt), method: b.payment.method ?? "", payBy: iso(b.payment.payBy) }, message: b.message, contact: b.contact,
   createdAt: b.createdAt.toISOString(), updatedAt: b.updatedAt.toISOString(),
   history: b.history.map((h) => ({ from: h.from, to: h.to, action: h.action, note: h.note, by: h.by.name, at: h.at.toISOString() })),
 });
@@ -205,7 +211,7 @@ export async function getMyBooking(userId: string, id: string) {
     b.service ? TempleService.findById(b.service).select("cancellationPolicy").lean() : null,
   ]);
   return {
-    booking: toView(b), details: detailsView(d),
+    booking: toView(b), details: detailsView(d), canPayOnline: !payProblem(b),
     temple: t && { name: t.name, address: [t.address, t.city, t.region, t.postalCode].filter(Boolean).join(", "), lat: t.lat ?? null, lng: t.lng ?? null, phone: t.phone, email: t.email, visitorInfo: t.visitorInfo },
     cancellationPolicy: s?.cancellationPolicy ?? "",
   };
@@ -298,7 +304,7 @@ export async function applyStaffAction(user: Staff, id: string, a: StaffBookingA
       if (!can(user.role, "bookings:refund")) throw new ApiError("FORBIDDEN", "Not allowed");
       if (cur.payment.status !== "unpaid") throw new ApiError("CONFLICT", "There is no unpaid amount on this booking");
       if (!isActiveBooking(cur.status) && cur.status !== "completed") throw new ApiError("CONFLICT", "This booking is closed");
-      set["payment.status"] = "paid"; set["payment.paidAt"] = now;
+      set["payment.status"] = "paid"; set["payment.paidAt"] = now; set["payment.method"] = "offline";
       break;
     default: {
       const action = a.action as StaffAction;
@@ -332,6 +338,12 @@ export async function applyStaffAction(user: Staff, id: string, a: StaffBookingA
   if (a.note && a.action !== "message") set.message = a.note;
   set.status = to;
   const entry = { from: cur.status, to, action: a.action, note: a.note, by: actorOf(user), at: now };
+  // Money first: a Razorpay-paid booking is refunded through Razorpay before the refund is recorded (§14.1).
+  const rzpRefund = a.action === "refund" ? await refundBookingOnRazorpay(cur) : null;
+  const ledger = (type: "charge" | "refund", s: ClientSession) => recordLedger({
+    kind: "booking", refId: cur._id, refNumber: cur.reference, type, provider: type === "refund" && rzpRefund ? "razorpay" : cur.payment.method === "razorpay" ? "razorpay" : "offline",
+    method: cur.payment.method || "offline", providerRef: rzpRefund, amount: cur.amount ?? 0, currency: cur.currency, note: a.note, actor: { id: String(user._id), name: user.name },
+  }, s);
 
   const session = await mongoose.startSession();
   let updated = null as BookingDoc | null;
@@ -344,6 +356,11 @@ export async function applyStaffAction(user: Staff, id: string, a: StaffBookingA
       updated = await Booking.findOneAndUpdate({ _id: id, status: cur.status, updatedAt: new Date(a.baseUpdatedAt) }, { $set: set, $push: { history: entry } }, { session, returnDocument: "after" }).lean();
       if (!updated) throw new ApiError("CONFLICT", "This booking was changed by someone else. Reload and try again.");
       if (cur.slot && (newSlot || releaseSlot)) await release(cur.slot, session);
+      if (a.action === "mark_paid") await ledger("charge", session);
+      if (a.action === "refund" && (cur.amount ?? 0) > 0) {
+        if (rzpRefund) await markEventOnce(`razorpay:${rzpRefund}`, "payment.refunded", session); // its webhook is then a duplicate
+        await ledger("refund", session);
+      }
     });
   } finally {
     await session.endSession();

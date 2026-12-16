@@ -21,19 +21,25 @@ function loadScript() {
   return loading;
 }
 
-/**
- * Open Razorpay Checkout for an order waiting for payment. Resolves "paid" once our server has verified and recorded
- * the payment, "closed" if the customer closed the window. The order page offers "Pay now" again afterwards.
- */
-export async function payOrder(orderId: string, token: string): Promise<"paid" | "closed"> {
-  const [p] = await Promise.all([api.post<CheckoutParams>("/payments/razorpay/checkout", { orderId, token }), loadScript()]);
+/** Open Razorpay Checkout. "paid" once our server has verified and recorded the payment; "closed" if the window was closed. */
+async function checkout(start: () => Promise<CheckoutParams>, verify: (r: RzpResponse) => Promise<{ paid: boolean }>, label: string): Promise<"paid" | "closed"> {
+  const [p] = await Promise.all([start(), loadScript()]);
   return new Promise((resolve, reject) => {
-    const rzp = new window.Razorpay!({
-      key: p.keyId, order_id: p.razorpayOrderId, amount: p.amount, currency: p.currency, name: p.name, description: `Order ${p.orderNumber}`,
+    new window.Razorpay!({
+      key: p.keyId, order_id: p.razorpayOrderId, amount: p.amount, currency: p.currency, name: p.name, description: `${label} ${p.orderNumber}`,
       prefill: { name: p.customerName, email: p.email, contact: p.phone }, timeout: p.timeoutSeconds, theme: { color: "#ffb21e" },
-      handler: (r: RzpResponse) => { api.post<{ paid: boolean }>("/payments/razorpay/verify", { orderId, token, ...r }).then((v) => resolve(v.paid ? "paid" : "closed"), reject); },
+      handler: (r: RzpResponse) => { verify(r).then((v) => resolve(v.paid ? "paid" : "closed"), reject); },
       modal: { ondismiss: () => resolve("closed"), confirm_close: true },
-    });
-    rzp.open();
+    }).open();
   });
 }
+
+/** Shop order (guest or signed in), authorised by the order's secret token. */
+export const payOrder = (orderId: string, token: string) => checkout(
+  () => api.post<CheckoutParams>("/payments/razorpay/checkout", { orderId, token }),
+  (r) => api.post("/payments/razorpay/verify", { orderId, token, ...r }), "Order");
+
+/** The signed-in customer's own booking. */
+export const payBooking = (bookingId: string) => checkout(
+  () => api.post<CheckoutParams>(`/account/bookings/${bookingId}/pay`),
+  (r) => api.post(`/account/bookings/${bookingId}/pay/verify`, r), "Booking");

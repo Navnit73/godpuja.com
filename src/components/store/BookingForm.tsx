@@ -9,15 +9,16 @@ import { api, ApiClientError } from "@/lib/api";
 import { formatMoney, rupeesToPaise } from "@/lib/money";
 import { DEVOTEE_FIELD_LABEL, type DevoteeField } from "@/lib/validation/temples";
 import type { Availability } from "@/server/services/temple-services";
+import { payBooking } from "./razorpay-pay";
 
-type Service = { id: string; name: string; requiredFields: string[]; pricingModel: string; price: number; currency: string; cancellationPolicy: string; confirmationMode: "instant" | "approval" };
-type Props = { service: Service; priceText: string; timezone: string; zone: string; first: string; last: string; account: "signed_out" | "unverified" | "ok"; name: string; loginHref: string };
+type Service = { id: string; name: string; requiredFields: string[]; pricingModel: string; price: number; currency: string; cancellationPolicy: string; confirmationMode: "instant" | "approval"; onlinePayment: "none" | "optional" | "required" };
+type Props = { service: Service; priceText: string; timezone: string; zone: string; first: string; last: string; account: "signed_out" | "unverified" | "ok"; name: string; loginHref: string; onlinePay: boolean };
 type Devotee = { name: string; gotra: string; nakshatra: string; rashi: string; dateOfBirth: string };
 const blank: Devotee = { name: "", gotra: "", nakshatra: "", rashi: "", dateOfBirth: "" };
 const PER_DEVOTEE = ["gotra", "nakshatra", "rashi", "dateOfBirth"] as const;
 
 /** Temple pooja booking (PRD v1.1 §6.4 steps 5–9). Times are the temple's local time, labelled with its zone. */
-export default function BookingForm({ service, priceText, timezone, zone, first, last, account, name, loginHref }: Props) {
+export default function BookingForm({ service, priceText, timezone, zone, first, last, account, name, loginHref, onlinePay }: Props) {
   const router = useRouter();
   const need = new Set(service.requiredFields as DevoteeField[]);
   const [day, setDay] = useState("");
@@ -50,10 +51,12 @@ export default function BookingForm({ service, priceText, timezone, zone, first,
     key.current ||= crypto.randomUUID(); // same key on retries of this submission: never books twice
     try {
       const offeringMinor = service.pricingModel === "donation" ? rupeesToPaise(offering) : null;
-      const r = await api.post<{ id: string }>("/bookings", {
+      const r = await api.post<{ id: string; status: string }>("/bookings", {
         type: "temple", serviceId: service.id, slotId, contact, devotees, sankalpa, instructions, acceptTerms: agree,
         attendees: need.has("attendees") ? Number(attendees) || null : null, offering: offeringMinor == null || Number.isNaN(offeringMinor) ? null : offeringMinor,
       }, { "Idempotency-Key": key.current });
+      // Required online payment: the place is held while the customer pays; the booking page offers "Pay now" again.
+      if (r.status === "pending_payment") await payBooking(r.id).catch(() => "closed");
       router.push(`/account/bookings/${r.id}?new=1`);
     } catch (e) {
       key.current = ""; // the request was refused: a corrected submission is a new booking attempt
@@ -72,6 +75,12 @@ export default function BookingForm({ service, priceText, timezone, zone, first,
     return <div className="panel p-5"><p className="font-medium">Please confirm your email first</p><p className="mt-1 text-sm text-muted">We send booking confirmations to that address. Use the link we emailed you, or request a new one from your account.</p><Link href="/account" className="btn-outline mt-4">Go to my account</Link></div>;
   }
   const slot = avail?.slots.find((s) => s.id === slotId);
+  const priced = service.pricingModel !== "quote";
+  const online = onlinePay && priced && service.onlinePayment !== "none";
+  const payText = !priced ? "The temple will confirm the price with you before anything is due."
+    : online && service.onlinePayment === "required" ? "Pay online (UPI, card, net banking) right after you book. Your place is held for 30 minutes while you pay."
+    : online ? "Pay online now or later from your booking page, or pay at the temple."
+    : "Pay at the temple or as the temple instructs in your confirmation.";
   const setDev = (i: number, k: keyof Devotee, v: string) => setDevotees(devotees.map((d, j) => (j === i ? { ...d, [k]: v } : d)));
   return (
     <form onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate className="panel space-y-6 p-5 sm:p-6" aria-labelledby="book-h">
@@ -125,7 +134,7 @@ export default function BookingForm({ service, priceText, timezone, zone, first,
           <dt className="text-muted">Pooja</dt><dd>{service.name}</dd>
           <dt className="text-muted">When</dt><dd>{slot ? `${day}, ${slot.time} (${zone})` : "Choose a date and time"}</dd>
           <dt className="text-muted">Price</dt><dd>{service.pricingModel === "donation" ? (offering ? formatMoney(rupeesToPaise(offering) || 0, service.currency) : "Enter your offering below") : priceText}</dd>
-          <dt className="text-muted">Payment</dt><dd>No online payment is taken. Pay at the temple or as the temple instructs in your confirmation.</dd>
+          <dt className="text-muted">Payment</dt><dd>{payText}</dd>
           <dt className="text-muted">Confirmation</dt><dd>{service.confirmationMode === "instant" ? "Confirmed as soon as you book." : "The temple reviews your request; you will see “Pending confirmation” until it accepts."}</dd>
         </dl>
         {service.pricingModel === "donation" && <div className="mt-3 max-w-xs"><Input label={`Your offering (${service.currency})`} inputMode="decimal" value={offering} error={errs.offering} hint={service.price > 0 ? `Minimum ${formatMoney(service.price, service.currency)}` : undefined} onChange={(e) => setOffering(e.target.value)} /></div>}
@@ -137,7 +146,7 @@ export default function BookingForm({ service, priceText, timezone, zone, first,
         <span>I have read the cancellation terms and confirm the details above are correct.</span>
       </label>
       {errs.acceptTerms && <p id="agree-err" className="field-error">{errs.acceptTerms}</p>}
-      <Button type="submit" loading={busy} disabled={!slotId}>{service.confirmationMode === "instant" ? "Book now" : "Send booking request"}</Button>
+      <Button type="submit" loading={busy} disabled={!slotId}>{online && service.onlinePayment === "required" ? "Book and pay" : service.confirmationMode === "instant" ? "Book now" : "Send booking request"}</Button>
     </form>
   );
 }

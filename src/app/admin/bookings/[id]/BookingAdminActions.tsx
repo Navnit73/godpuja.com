@@ -13,7 +13,7 @@ import type { Availability } from "@/server/services/temple-services";
 
 type Props = {
   id: string; updatedAt: string; type: "temple" | "home" | "online"; serviceId: string | null; actions: StaffAction[]; unpaid: boolean; active: boolean;
-  pandits: { id: string; name: string; covers: boolean }[]; providerId: string | null;
+  pandits: { id: string; name: string; covers: boolean }[]; providerId: string | null; paidOnline: boolean;
 };
 type Op = StaffAction | "assign" | "mark_paid" | "message";
 const LABEL: Record<Op, string> = { ...Object.fromEntries(Object.entries(STAFF_ACTIONS).map(([k, v]) => [k, v.label])) as Record<StaffAction, string>, assign: "Assign Pandit", mark_paid: "Record payment received", message: "Send a message" };
@@ -69,6 +69,7 @@ export default function BookingAdminActions(p: Props) {
             </>
           )}
           {op === "reschedule" && p.type !== "temple" && <div className="grid gap-3 sm:grid-cols-2"><Input label="New date" type="date" value={day} onChange={(e) => setDay(e.target.value)} /><Input label="New time (booking's time zone)" type="time" value={time} onChange={(e) => setTime(e.target.value)} /></div>}
+          {op === "refund" && <p className="text-sm text-muted">{p.paidOnline ? "The full amount is refunded through Razorpay to the customer's original payment method." : "Records that you have returned the money to the customer."}</p>}
           {(op === "reject" || op === "cancel") && <p className="text-sm text-muted">The place is released. If the customer paid, the booking moves to “Refund pending”.</p>}
           <Textarea label={op === "message" ? "Message to the customer" : "Note to the customer (optional)"} rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setOp(null)}>Cancel</Button><Button type="submit" loading={busy}>{op ? LABEL[op] : ""}</Button></div>

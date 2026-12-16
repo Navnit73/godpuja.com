@@ -24,6 +24,16 @@ import { _resetRateLimit } from "@/server/rate-limit";
 import type { ProductInput } from "@/lib/validation/catalog";
 import { emptySeo } from "@/lib/validation/pages";
 import { checkoutSchema } from "@/lib/validation/orders";
+import { Booking, BookingDetails } from "@/server/models/Booking";
+import { Temple } from "@/server/models/Temple";
+import { TempleService, TempleSlot } from "@/server/models/TempleService";
+import { createTemple, setTempleControls } from "@/server/services/temples";
+import { createTempleService, findAvailability } from "@/server/services/temple-services";
+import { applyStaffAction, createTempleBooking } from "@/server/services/bookings";
+import { bookingCheckoutParams, confirmBookingCheckout, expireUnpaidBookings, BOOKING_PAY_HOLD_MS } from "@/server/services/booking-payments";
+import { templeControlSchema, templeInputSchema, templeServiceInputSchema } from "@/lib/validation/temples";
+import { templeBookingSchema } from "@/lib/validation/bookings";
+import { localDay, nextDay } from "@/lib/time";
 
 const SECRET = process.env.RAZORPAY_KEY_SECRET!;
 const ACTOR = { id: null, name: "Tester" };
@@ -92,7 +102,7 @@ describe("Razorpay payments", () => {
     fake.orders.clear(); fake.payments.clear(); fake.refunds = []; fake.captures = 0;
     productId = (await createProduct(prod())).id;
   });
-  afterAll(async () => { await flushNotifications(); await wipe(); await mongoose.disconnect(); });
+  afterAll(async () => { await flushNotifications(); await wipe(); }); // disconnects after the booking tests below
 
   it("an online order waits for payment with a Razorpay order for the exact total", async () => {
     const r = await order(productId);
@@ -181,3 +191,87 @@ describe("Razorpay payments", () => {
     expect(ok.status).toBe(200);
   });
 });
+
+describe("Razorpay for bookings", () => {
+  const MODELS = [Temple, TempleService, TempleSlot, Booking, BookingDetails, Payment, WebhookEvent, Counter];
+  const wipe = () => Promise.all(MODELS.map((m) => (m as unknown as typeof Order).deleteMany({})));
+  const admin = { _id: new mongoose.Types.ObjectId(), name: "Admin", role: "admin" as const, templeIds: [] as string[] };
+  const customer = { _id: new mongoose.Types.ObjectId(), name: "Asha", email: "asha@example.com" };
+  const uid = String(customer._id);
+  beforeAll(async () => { await connectDB(); await Promise.all(MODELS.map((m) => (m as unknown as typeof Order).syncIndexes())); });
+  beforeEach(async () => { await flushNotifications(); await wipe(); fake.orders.clear(); fake.payments.clear(); fake.refunds = []; fake.captures = 0; });
+  afterAll(async () => { await flushNotifications(); await wipe(); await mongoose.disconnect(); });
+
+  async function setup(onlinePayment: "none" | "optional" | "required", confirmationMode: "instant" | "approval" = "approval") {
+    const t = await createTemple(admin, templeInputSchema.parse({ name: "Kashi", country: "IN", city: "Varanasi" }));
+    await setTempleControls(admin, t.id, templeControlSchema.parse({ status: "published", bookingEnabled: true, bookingResponsibility: "Temple office", verification: { status: "verified", reviewer: "Ops", evidence: "Deed" } }));
+    const s = await createTempleService(admin, t.id, templeServiceInputSchema.parse({ name: "Rudrabhishek", price: 110_000, cancellationPolicy: "Free cancellation up to 24 hours before.", leadTimeHours: 0, confirmationMode, onlinePayment, schedule: { weekly: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, times: ["10:00"] })), capacity: 1, exceptions: [] } }));
+    const slot = (await findAvailability(s.id, nextDay(localDay(new Date(), "Asia/Kolkata")))).slots[0].id;
+    const b = await createTempleBooking(customer, templeBookingSchema.parse({ type: "temple", serviceId: s.id, slotId: slot, contact: { name: "Asha", phone: "9876543210" }, devotees: [{ name: "Asha" }], acceptTerms: true }), `bk-${Date.now()}-${++k}`);
+    return { b, slot };
+  }
+  const payFor = async (bookingId: string) => {
+    const params = await bookingCheckoutParams(uid, bookingId);
+    const p = pay(params.razorpayOrderId, params.amount);
+    return { params, p, res: await confirmBookingCheckout(uid, bookingId, { razorpay_order_id: params.razorpayOrderId, razorpay_payment_id: p.id, razorpay_signature: signed(params.razorpayOrderId, p.id) }) };
+  };
+
+  it("required payment holds the place in pending_payment, then moves on once paid (recorded once)", async () => {
+    const { b } = await setup("required", "instant");
+    expect(b.status).toBe("pending_payment");
+    const { p, res } = await payFor(b.id);
+    expect(res).toEqual({ paid: true, status: "confirmed" });
+    await handleRazorpayEvent({ event: "payment.captured", payload: { payment: { entity: p as never } } }); // webhook after the browser
+    expect(await Payment.countDocuments({ kind: "booking", type: "charge" })).toBe(1);
+    expect((await Booking.findById(b.id).lean())!.payment).toMatchObject({ status: "paid", method: "razorpay", providerPaymentId: p.id });
+    await fails(bookingCheckoutParams(uid, b.id), "CONFLICT"); // nothing left to pay
+    await fails(bookingCheckoutParams(String(new mongoose.Types.ObjectId()), b.id), "NOT_FOUND"); // not their booking
+  });
+
+  it("an unpaid hold expires and frees the place, unless Razorpay has the payment", async () => {
+    const one = await setup("required");
+    const later = new Date(Date.now() + BOOKING_PAY_HOLD_MS + 60_000);
+    expect(await expireUnpaidBookings(later)).toEqual({ expired: 1, paid: 0 });
+    expect((await Booking.findById(one.b.id).lean())!.status).toBe("cancelled");
+    expect((await TempleSlot.findById(one.slot).lean())!.reserved).toBe(0);
+
+    await wipe();
+    const two = await setup("required");
+    const params = await bookingCheckoutParams(uid, two.b.id);
+    pay(params.razorpayOrderId, params.amount); // paid, but the webhook never arrived
+    expect(await expireUnpaidBookings(later)).toEqual({ expired: 0, paid: 1 });
+    expect((await Booking.findById(two.b.id).lean())!.status).toBe("pending_confirmation");
+  });
+
+  it("optional payment: book first, pay later; rejecting a paid booking refunds through Razorpay once", async () => {
+    const { b } = await setup("optional");
+    expect(b.status).toBe("pending_confirmation");
+    await payFor(b.id);
+    let cur = (await Booking.findById(b.id).lean())!;
+    const rej = await applyStaffAction(admin, b.id, { action: "reject", note: "Priest away", baseUpdatedAt: cur.updatedAt.toISOString() });
+    expect(rej.status).toBe("refund_pending");
+    const done = await applyStaffAction(admin, b.id, { action: "refund", note: "", baseUpdatedAt: rej.updatedAt });
+    expect(done).toMatchObject({ status: "refunded", payment: { status: "refunded" } });
+    expect(fake.refunds).toHaveLength(1);
+    await handleRazorpayEvent({ event: "refund.processed", payload: { refund: { entity: { ...fake.refunds[0], currency: "INR" } } } });
+    expect(await Payment.countDocuments({ kind: "booking", type: "refund" })).toBe(1);
+    cur = (await Booking.findById(b.id).lean())!;
+    expect(cur.status).toBe("refunded");
+  });
+
+  it("refuses a payment for a different amount, and keeps pay-at-temple services offline", async () => {
+    const { b } = await setup("optional");
+    const params = await bookingCheckoutParams(uid, b.id);
+    const short = pay(params.razorpayOrderId, params.amount - 100);
+    await fails(handleRazorpayEvent({ event: "payment.captured", payload: { payment: { entity: short as never } } }), "VALIDATION_ERROR");
+    expect((await Booking.findById(b.id).lean())!.payment.status).toBe("unpaid");
+
+    await wipe();
+    const offline = await setup("none");
+    expect(offline.b.status).toBe("pending_confirmation");
+    const staffPaid = await applyStaffAction(admin, offline.b.id, { action: "mark_paid", note: "Cash at counter", baseUpdatedAt: (await Booking.findById(offline.b.id).lean())!.updatedAt.toISOString() });
+    expect(staffPaid.payment).toMatchObject({ status: "paid", method: "offline" });
+    expect(await Payment.countDocuments({ kind: "booking", type: "charge", provider: "offline" })).toBe(1);
+  });
+});
+

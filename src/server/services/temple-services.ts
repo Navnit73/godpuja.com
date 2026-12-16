@@ -17,7 +17,7 @@ export type AdminTempleService = TempleServiceInput & { id: string; templeId: st
 const toAdmin = (s: TempleServiceDoc): AdminTempleService => ({
   id: String(s._id), templeId: String(s.temple), name: s.name, slug: s.slug, description: s.description, deity: s.deity, image: s.image,
   durationMinutes: s.durationMinutes, language: s.language, inclusions: s.inclusions, requiredFields: s.requiredFields, pricingModel: s.pricingModel,
-  price: s.price, currency: s.currency, leadTimeHours: s.leadTimeHours, cancellationPolicy: s.cancellationPolicy, confirmationMode: s.confirmationMode,
+  price: s.price, currency: s.currency, leadTimeHours: s.leadTimeHours, cancellationPolicy: s.cancellationPolicy, confirmationMode: s.confirmationMode, onlinePayment: s.onlinePayment ?? "optional",
   schedule: { weekly: s.schedule?.weekly ?? [], capacity: s.schedule?.capacity ?? 1, exceptions: (s.schedule?.exceptions ?? []).map((e) => ({ ...e, capacity: e.capacity ?? null, note: e.note ?? "" })) },
   isActive: s.isActive, updatedAt: s.updatedAt.toISOString(),
 });

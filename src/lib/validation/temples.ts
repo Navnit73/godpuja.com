@@ -28,6 +28,10 @@ export const SECTION_FIELDS: Record<TempleSection, readonly string[]> = {
 
 export const PRICING_MODELS = ["fixed", "variable", "donation", "quote"] as const;
 export type PricingModel = (typeof PRICING_MODELS)[number];
+/** How a priced temple pooja is paid (PRD §6.4 step 8). `required` holds the place for 30 minutes until paid online. */
+export const ONLINE_PAYMENT = ["none", "optional", "required"] as const;
+export type OnlinePayment = (typeof ONLINE_PAYMENT)[number];
+export const ONLINE_PAYMENT_LABEL: Record<OnlinePayment, string> = { none: "Pay at the temple only", optional: "Online or at the temple", required: "Online payment required to book" };
 export const PRICING_LABEL: Record<PricingModel, string> = { fixed: "Fixed price", variable: "Price from", donation: "Offering (devotee chooses, minimum applies)", quote: "On request (temple quotes)" };
 
 /** Devotee details a service may ask for. Only the ones a service lists are collected (PRD §6.4 step 6). */
@@ -114,6 +118,7 @@ export const templeServiceInputSchema = z.object({
   pricingModel: z.enum(PRICING_MODELS).default("fixed"), price: money.default(0), currency: z.string().trim().toUpperCase().refine(isCurrency, "Unknown currency").default("INR"),
   leadTimeHours: z.number().int().min(0).max(24 * 60).default(24), cancellationPolicy: z.string().trim().min(10, "Describe the cancellation terms").max(2000),
   confirmationMode: z.enum(["instant", "approval"]).default("approval"),
+  onlinePayment: z.enum(ONLINE_PAYMENT).default("optional"),
   schedule: scheduleSchema.default({ weekly: [], capacity: 1, exceptions: [] }),
   isActive: z.boolean().default(true),
 }).transform((s) => ({ ...s, slug: s.slug || slugify(s.name), inclusions: [...new Set(s.inclusions)], requiredFields: [...new Set(s.requiredFields)] }))

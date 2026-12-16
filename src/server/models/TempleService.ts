@@ -1,5 +1,5 @@
 import mongoose, { type Model } from "mongoose";
-import { DEVOTEE_FIELDS, PRICING_MODELS, type DevoteeField, type PricingModel } from "@/lib/validation/temples";
+import { DEVOTEE_FIELDS, ONLINE_PAYMENT, PRICING_MODELS, type DevoteeField, type OnlinePayment, type PricingModel } from "@/lib/validation/temples";
 import type { Schedule } from "@/lib/slots";
 
 /** A pooja offered by ONE temple, with that temple's own price, terms and schedule (PRD v1.1 §6.3). */
@@ -7,7 +7,7 @@ export type TempleServiceDoc = {
   _id: mongoose.Types.ObjectId; temple: mongoose.Types.ObjectId; name: string; slug: string; description: string; deity: string; image: string;
   durationMinutes: number; language: string; inclusions: string[]; requiredFields: DevoteeField[];
   pricingModel: PricingModel; price: number; currency: string; leadTimeHours: number; cancellationPolicy: string;
-  confirmationMode: "instant" | "approval"; schedule: Schedule; isActive: boolean; createdAt: Date; updatedAt: Date;
+  confirmationMode: "instant" | "approval"; onlinePayment: OnlinePayment; schedule: Schedule; isActive: boolean; createdAt: Date; updatedAt: Date;
 };
 const str = { type: String, default: "" };
 const schema = new mongoose.Schema(
@@ -18,6 +18,7 @@ const schema = new mongoose.Schema(
     requiredFields: { type: [{ type: String, enum: DEVOTEE_FIELDS }], default: [] },
     pricingModel: { type: String, enum: PRICING_MODELS, default: "fixed" }, price: { type: Number, default: 0, min: 0 }, currency: { type: String, default: "INR" },
     leadTimeHours: { type: Number, default: 24 }, cancellationPolicy: str, confirmationMode: { type: String, enum: ["instant", "approval"], default: "approval" },
+    onlinePayment: { type: String, enum: ONLINE_PAYMENT, default: "optional" },
     schedule: {
       weekly: { type: [{ day: Number, times: [String], _id: false }], default: [] },
       capacity: { type: Number, default: 1, min: 1 },

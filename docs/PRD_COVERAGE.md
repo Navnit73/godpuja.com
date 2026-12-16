@@ -15,8 +15,8 @@
 | 5 | Catalogue, filters (category, price, deity, material, occasion, size, availability, rating), sorting | ✅ | |
 | 5 | Product detail, reviews, related, recently viewed, wishlist | ✅ | |
 | 5 | Cart, coupons, tax, guest checkout, order tracking, cancel/return, invoice, admin fulfilment | ✅ | |
-| 5 | Online payment | ✅ | Razorpay (UPI, cards, net banking, wallets) + COD; needs `RAZORPAY_*` keys and the webhook set up. Booking payments still offline |
-| 6 | Temples: discovery, profiles, service catalogue, booking, operator portal, verification | ✅ | Bookings are request / pay-at-temple until a payment gateway is chosen |
+| 5 | Online payment | ✅ | Razorpay (UPI, cards, net banking, wallets) + COD; needs `RAZORPAY_*` keys and the webhook set up. Bookings: online optional/required per pooja |
+| 6 | Temples: discovery, profiles, service catalogue, booking, operator portal, verification | ✅ | Online payment via Razorpay (per-pooja setting) or at the temple |
 | 7 | Donations | ✅ | Donor pays the verified recipient directly (assumed decision 12; owner to confirm) |
 | 8 | Pooja Vidhi module | ✅ | Reviewer + date required to publish |
 | 9 | Aarti & Mantras: lyrics, meaning, language, browse/search, player, rights expiry | ✅ | No licensed audio yet; favourites/sharing ❌ |

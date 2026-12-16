@@ -34,11 +34,11 @@ export default async function BookingAdminPage({ params }: PageProps<"/admin/boo
               <dt className="text-muted">Pandit</dt><dd>{b.providerName || (b.type === "temple" ? "Temple staff" : "Not assigned")}</dd>
               <dt className="text-muted">When</dt><dd>{formatInZone(b.startsAt, b.timezone)} ({b.timezone})</dd>
               <dt className="text-muted">Price</dt><dd>{b.amount == null ? "To be agreed" : formatMoney(b.amount, b.currency)}</dd>
-              <dt className="text-muted">Payment</dt><dd>{BOOKING_PAYMENT_LABEL[b.payment.status]}</dd>
+              <dt className="text-muted">Payment</dt><dd>{BOOKING_PAYMENT_LABEL[b.payment.status]}{b.payment.method === "razorpay" ? " (Razorpay)" : b.payment.method === "offline" ? " (recorded by staff)" : ""}</dd>
               <dt className="text-muted">Customer</dt><dd>{b.contact.name} · {b.contact.email} · {b.contact.phone}</dd>
               {b.message && <><dt className="text-muted">Last message</dt><dd>{b.message}</dd></>}
             </dl>
-            {r.canWrite && <BookingAdminActions id={b.id} updatedAt={b.updatedAt} type={b.type} serviceId={b.serviceId} actions={r.actions} unpaid={r.canMoney && b.payment.status === "unpaid" && (isActiveBooking(b.status) || b.status === "completed")} active={isActiveBooking(b.status)} pandits={pandits} providerId={null} />}
+            {r.canWrite && <BookingAdminActions id={b.id} updatedAt={b.updatedAt} type={b.type} serviceId={b.serviceId} actions={r.actions} unpaid={r.canMoney && b.payment.status === "unpaid" && (isActiveBooking(b.status) || b.status === "completed")} active={isActiveBooking(b.status)} pandits={pandits} providerId={null} paidOnline={b.payment.method === "razorpay"} />}
           </section>
           <section aria-labelledby="det" className="card p-5 text-sm">
             <h2 id="det" className="mb-2 text-lg font-semibold">Devotee details</h2>

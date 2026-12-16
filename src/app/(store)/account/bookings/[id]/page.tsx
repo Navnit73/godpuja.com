@@ -21,12 +21,13 @@ async function Detail({ params, searchParams }: PageProps<"/account/bookings/[id
   const isNew = (await searchParams).new === "1";
   return (
     <div className="space-y-6">
-      {isNew && <p role="status" className="alert-success">{b.status === "confirmed" ? "Your booking is confirmed." : "Your request was sent. We have emailed you a copy."}</p>}
+      {isNew && <p role="status" className="alert-success">{b.status === "confirmed" ? "Your booking is confirmed." : b.status === "pending_payment" ? "Your place is held. Complete the payment below to secure it." : "Your request was sent. We have emailed you a copy."}</p>}
       <section aria-labelledby="sum" className="panel p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="sum" className="font-sans text-lg font-semibold">{b.reference}</h2>
           <span className={b.status === "confirmed" || b.status === "completed" ? "badge-success" : "badge-primary"}>{b.statusLabel}</span>
         </div>
+        {b.status === "pending_payment" && <p className="mt-2 text-sm">Your place is held until {b.payment.payBy ? formatInZone(b.payment.payBy, b.timezone) : "shortly"}. Pay online to keep it; otherwise it is released.</p>}
         {b.status === "pending_confirmation" && <p className="mt-2 text-sm">Not confirmed yet. {b.type === "temple" ? "The temple will accept or decline your request" : "Our team is arranging a Pandit"}; we will email you.</p>}
         {b.status === "reschedule_requested" && <p className="mt-2 text-sm">A new time has been proposed (shown below). Accept it, or cancel if it does not suit you.</p>}
         {b.message && <p className="mt-3 rounded-lg bg-sandal-100 p-3 text-sm"><span className="font-medium">Message: </span>{b.message}</p>}
@@ -37,9 +38,9 @@ async function Detail({ params, searchParams }: PageProps<"/account/bookings/[id
           {b.providerName && <><dt className="text-muted">Pandit</dt><dd>{b.providerName}</dd></>}
           <dt className="text-muted">When</dt><dd>{formatInZone(b.startsAt, b.timezone)}</dd>
           <dt className="text-muted">Price</dt><dd>{b.amount == null ? "To be confirmed" : formatMoney(b.amount, b.currency)}</dd>
-          <dt className="text-muted">Payment</dt><dd>{BOOKING_PAYMENT_LABEL[b.payment.status]}{b.payment.status === "unpaid" ? " — pay at the temple or as instructed (no online payment is taken)" : ""}</dd>
+          <dt className="text-muted">Payment</dt><dd>{BOOKING_PAYMENT_LABEL[b.payment.status]}{b.payment.status === "paid" && b.payment.method === "razorpay" ? " online" : ""}{b.payment.status === "unpaid" && !r.canPayOnline ? " — pay at the temple or as instructed" : ""}</dd>
         </dl>
-        <div className="mt-4"><BookingActions id={b.id} status={b.status} policy={r.cancellationPolicy} /></div>
+        <div className="mt-4"><BookingActions id={b.id} status={b.status} policy={r.cancellationPolicy} pay={r.canPayOnline && b.amount ? { amount: b.amount, currency: b.currency } : null} /></div>
       </section>
       {t && (
         <section aria-labelledby="arr" className="panel p-5 text-sm">

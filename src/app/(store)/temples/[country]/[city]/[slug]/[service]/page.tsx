@@ -14,6 +14,7 @@ import { DEVOTEE_FIELD_LABEL, TEMPLES_BASE, templeHref, type DevoteeField } from
 import { currentUser } from "@/server/auth/guard";
 import { env } from "@/server/env";
 import { bookableRange } from "@/server/services/temple-services";
+import { razorpayEnabled } from "@/server/payments/razorpay";
 import { loadTemple } from "../load";
 
 type Props = PageProps<"/temples/[country]/[city]/[slug]/[service]">;
@@ -68,9 +69,9 @@ async function Content({ params }: Props) {
         </section>
         <div className="min-w-0">
           <BookingForm
-            service={{ id: s.id, name: s.name, requiredFields: s.requiredFields, pricingModel: s.pricingModel, price: s.price, currency: s.currency, cancellationPolicy: s.cancellationPolicy, confirmationMode: s.confirmationMode }}
+            service={{ id: s.id, name: s.name, requiredFields: s.requiredFields, pricingModel: s.pricingModel, price: s.price, currency: s.currency, cancellationPolicy: s.cancellationPolicy, confirmationMode: s.confirmationMode, onlinePayment: s.onlinePayment }}
             priceText={priceLabel(s)} timezone={t.timezone} zone={zoneLabel(t.timezone)} first={first} last={last}
-            account={!user ? "signed_out" : user.emailVerifiedAt ? "ok" : "unverified"} name={user?.name ?? ""} loginHref={`/login?next=${encodeURIComponent(path)}`}
+            account={!user ? "signed_out" : user.emailVerifiedAt ? "ok" : "unverified"} name={user?.name ?? ""} loginHref={`/login?next=${encodeURIComponent(path)}`} onlinePay={razorpayEnabled()}
           />
         </div>
       </div>

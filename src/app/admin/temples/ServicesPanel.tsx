@@ -11,24 +11,24 @@ import { useToast } from "@/components/ui/Toast";
 import { api, ApiClientError } from "@/lib/api";
 import { formatMoney, paiseToRupees, rupeesToPaise } from "@/lib/money";
 import { WEEKDAYS } from "@/lib/slots";
-import { DEVOTEE_FIELD_LABEL, DEVOTEE_FIELDS, PRICING_LABEL, PRICING_MODELS, type DevoteeField, type PricingModel } from "@/lib/validation/temples";
+import { DEVOTEE_FIELD_LABEL, DEVOTEE_FIELDS, ONLINE_PAYMENT, ONLINE_PAYMENT_LABEL, PRICING_LABEL, PRICING_MODELS, type DevoteeField, type OnlinePayment, type PricingModel } from "@/lib/validation/temples";
 import type { AdminTempleService } from "@/server/services/temple-services";
 
 type Ex = { date: string; closed: boolean; times: string; capacity: string; note: string };
 type Form = {
   name: string; slug: string; description: string; deity: string; image: string; durationMinutes: string; language: string; inclusions: string; requiredFields: DevoteeField[];
-  pricingModel: PricingModel; price: string; currency: string; leadTimeHours: string; cancellationPolicy: string; confirmationMode: "instant" | "approval"; isActive: boolean;
+  pricingModel: PricingModel; price: string; currency: string; leadTimeHours: string; cancellationPolicy: string; confirmationMode: "instant" | "approval"; onlinePayment: OnlinePayment; isActive: boolean;
   capacity: string; weekly: string[]; exceptions: Ex[];
 };
 const blank: Form = {
   name: "", slug: "", description: "", deity: "", image: "", durationMinutes: "60", language: "", inclusions: "", requiredFields: [], pricingModel: "fixed", price: "", currency: "INR",
-  leadTimeHours: "24", cancellationPolicy: "", confirmationMode: "approval", isActive: true, capacity: "1", weekly: Array(7).fill(""), exceptions: [],
+  leadTimeHours: "24", cancellationPolicy: "", confirmationMode: "approval", onlinePayment: "optional", isActive: true, capacity: "1", weekly: Array(7).fill(""), exceptions: [],
 };
 const splitTimes = (v: string) => v.split(/[,\s]+/).map((t) => t.trim()).filter(Boolean).map((t) => (/^\d:\d\d$/.test(t) ? `0${t}` : t));
 const toForm = (s: AdminTempleService): Form => ({
   name: s.name, slug: s.slug, description: s.description, deity: s.deity, image: s.image, durationMinutes: String(s.durationMinutes), language: s.language, inclusions: s.inclusions.join("\n"),
   requiredFields: s.requiredFields, pricingModel: s.pricingModel, price: paiseToRupees(s.price), currency: s.currency, leadTimeHours: String(s.leadTimeHours), cancellationPolicy: s.cancellationPolicy,
-  confirmationMode: s.confirmationMode, isActive: s.isActive, capacity: String(s.schedule.capacity),
+  confirmationMode: s.confirmationMode, onlinePayment: s.onlinePayment, isActive: s.isActive, capacity: String(s.schedule.capacity),
   weekly: WEEKDAYS.map((_, d) => s.schedule.weekly.filter((w) => w.day === d).flatMap((w) => w.times).join(", ")),
   exceptions: s.schedule.exceptions.map((e) => ({ date: e.date, closed: e.closed, times: e.times.join(", "), capacity: e.capacity == null ? "" : String(e.capacity), note: e.note })),
 });
@@ -39,7 +39,7 @@ function toBody(f: Form) {
     name: f.name, slug: f.slug, description: f.description, deity: f.deity, image: f.image, durationMinutes: int(f.durationMinutes, 60), language: f.language,
     inclusions: f.inclusions.split("\n").map((s) => s.trim()).filter(Boolean), requiredFields: f.requiredFields, pricingModel: f.pricingModel,
     price: price == null ? 0 : Number.isNaN(price) ? -1 : price, currency: f.currency, leadTimeHours: int(f.leadTimeHours), cancellationPolicy: f.cancellationPolicy,
-    confirmationMode: f.confirmationMode, isActive: f.isActive,
+    confirmationMode: f.confirmationMode, onlinePayment: f.onlinePayment, isActive: f.isActive,
     schedule: {
       capacity: int(f.capacity, 1),
       weekly: f.weekly.map((v, day) => ({ day, times: splitTimes(v) })).filter((w) => w.times.length),
@@ -130,6 +130,7 @@ export default function ServicesPanel({ templeId, services, canWrite }: { temple
               <Select label="Pricing" value={f.pricingModel} onChange={(e) => set("pricingModel", e.target.value as PricingModel)}>{PRICING_MODELS.map((m) => <option key={m} value={m}>{PRICING_LABEL[m]}</option>)}</Select>
               {f.pricingModel !== "quote" && <Input label={f.pricingModel === "donation" ? "Minimum offering (₹)" : "Price (₹)"} inputMode="decimal" value={f.price} error={errs.price} onChange={(e) => set("price", e.target.value)} />}
               <Select label="Confirmation" value={f.confirmationMode} onChange={(e) => set("confirmationMode", e.target.value as "instant" | "approval")}><option value="approval">Temple approves each request</option><option value="instant">Instant (only if slots are reliable)</option></Select>
+              {f.pricingModel !== "quote" && <Select label="Payment" value={f.onlinePayment} onChange={(e) => set("onlinePayment", e.target.value as OnlinePayment)}>{ONLINE_PAYMENT.map((m) => <option key={m} value={m}>{ONLINE_PAYMENT_LABEL[m]}</option>)}</Select>}
               <Input label="Book at least (hours ahead)" inputMode="numeric" value={f.leadTimeHours} error={errs.leadTimeHours} onChange={(e) => set("leadTimeHours", e.target.value)} />
             </div>
             <Textarea label="Cancellation terms" rows={2} value={f.cancellationPolicy} error={errs.cancellationPolicy} onChange={(e) => set("cancellationPolicy", e.target.value)} />

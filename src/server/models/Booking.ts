@@ -19,7 +19,15 @@ export type BookingDoc = {
   provider: mongoose.Types.ObjectId | null; providerName: string;
   startsAt: Date; timezone: string; durationMinutes: number;
   pricingModel: string; amount: number | null; currency: string;
-  payment: { status: BookingPaymentStatus; paidAt: Date | null; refundedAt: Date | null };
+  /**
+   * `method`: "razorpay" once paid online, "offline" when staff record cash/at-temple payment. `providerOrderId` is the
+   * Razorpay order for the current amount (`providerOrderAmount`); a new one is made if the agreed price changes.
+   * `payBy` / `confirmTo`: a booking created as `pending_payment` is held until `payBy`, then moves to `confirmTo` when paid.
+   */
+  payment: {
+    status: BookingPaymentStatus; paidAt: Date | null; refundedAt: Date | null; method: string;
+    providerOrderId: string | null; providerOrderAmount: number | null; providerPaymentId: string | null; payBy: Date | null; confirmTo: BookingStatus | null;
+  };
   message: string; // latest instruction from the temple / operations to the customer
   history: { from: BookingStatus | null; to: BookingStatus; action: string; note: string; by: Actor; at: Date }[];
   createdAt: Date; updatedAt: Date;
@@ -42,7 +50,9 @@ const schema = new mongoose.Schema(
     pricingModel: { type: String, default: "quote" }, amount: { type: Number, default: null }, currency: { type: String, default: "INR" },
     payment: {
       status: { type: String, enum: BOOKING_PAYMENT_STATUSES, default: "unpaid" },
-      paidAt: { type: Date, default: null }, refundedAt: { type: Date, default: null },
+      paidAt: { type: Date, default: null }, refundedAt: { type: Date, default: null }, method: { type: String, default: "" },
+      providerOrderId: { type: String, default: null }, providerOrderAmount: { type: Number, default: null }, providerPaymentId: { type: String, default: null },
+      payBy: { type: Date, default: null }, confirmTo: { type: String, enum: [...BOOKING_STATUSES, null], default: null },
     },
     message: { type: String, default: "" },
     history: { type: [{ from: { type: String, default: null }, to: String, action: String, note: String, by: actor, at: Date, _id: false }], default: [] },
@@ -55,6 +65,9 @@ schema.index({ temple: 1, startsAt: 1 });
 schema.index({ status: 1, startsAt: 1 });
 schema.index({ provider: 1, startsAt: 1 });
 schema.index({ createdAt: -1 });
+schema.index({ "payment.providerOrderId": 1 }, { sparse: true });
+schema.index({ "payment.providerPaymentId": 1 }, { sparse: true });
+schema.index({ status: 1, "payment.payBy": 1 }, { partialFilterExpression: { status: "pending_payment" } });
 
 if (process.env.NODE_ENV !== "production") delete mongoose.models.Booking;
 export const Booking: Model<BookingDoc> = (mongoose.models.Booking as Model<BookingDoc>) || mongoose.model<BookingDoc>("Booking", schema as never);

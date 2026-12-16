@@ -12,6 +12,8 @@ import { applyPaymentEvent } from "./payments";
 import { applyRefund, changeStatus, getAdminOrder } from "./orders";
 import { defer, siteName } from "./notifications";
 import { sendOrderRefund } from "./order-notifications";
+import { Booking } from "../models/Booking";
+import { expireUnpaidBookings, noteBookingPaymentFailed, recordBookingRefund, settleBookingPayment } from "./booking-payments";
 
 const SYSTEM: Actor = { id: null, name: "Payment timeout" };
 /** An unpaid online order keeps its stock this long; Checkout itself closes 5 minutes earlier (see `timeoutSeconds`). */
@@ -82,6 +84,15 @@ export async function confirmCheckout(input: { orderId: string; token: string; r
 export async function handleRazorpayEvent(body: { event?: string; payload?: { payment?: { entity?: RzpPayment }; refund?: { entity?: { id: string; payment_id: string; amount: number; currency: string } } } }) {
   const pay = body.payload?.payment?.entity;
   const now = new Date().toISOString();
+  // Bookings and shop orders share the account: route by which record owns the Razorpay order / payment.
+  await connectDB();
+  if (pay && (await Booking.exists({ "payment.providerOrderId": pay.order_id }))) {
+    if (body.event === "payment.failed") await noteBookingPaymentFailed(pay);
+    else if (["payment.captured", "payment.authorized", "order.paid"].includes(body.event ?? "")) await settleBookingPayment(pay);
+    return { handled: true };
+  }
+  const refund = body.payload?.refund?.entity;
+  if (body.event === "refund.processed" && refund && (await recordBookingRefund(refund))) return { handled: true };
   try {
     switch (body.event) {
       case "payment.captured":
@@ -166,4 +177,5 @@ export function sweepSoon() {
   if (Date.now() - lastSweep < 5 * 60_000) return;
   lastSweep = Date.now();
   defer(() => expireUnpaidOrders());
+  defer(() => expireUnpaidBookings());
 }

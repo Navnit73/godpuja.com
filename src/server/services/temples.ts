@@ -178,7 +178,7 @@ export async function findFeaturedTemples(limit = 6) {
 
 export type PublicTempleService = {
   id: string; slug: string; name: string; description: string; deity: string; image: string; durationMinutes: number; language: string; inclusions: string[];
-  requiredFields: string[]; pricingModel: string; price: number; currency: string; leadTimeHours: number; cancellationPolicy: string; confirmationMode: "instant" | "approval";
+  requiredFields: string[]; pricingModel: string; price: number; currency: string; leadTimeHours: number; cancellationPolicy: string; confirmationMode: "instant" | "approval"; onlinePayment: "none" | "optional" | "required";
 };
 export type PublicTemple = Omit<TempleInput, "isFeatured" | "slug"> & {
   id: string; slug: string; citySlug: string; href: string; bookingEnabled: boolean; verified: Record<TempleSection, boolean>; reviewedAt: string | null; updatedAt: string;
@@ -187,7 +187,7 @@ export type PublicTemple = Omit<TempleInput, "isFeatured" | "slug"> & {
 const toPublicService = (s: TempleServiceDoc): PublicTempleService => ({
   id: String(s._id), slug: s.slug, name: s.name, description: s.description, deity: s.deity, image: s.image, durationMinutes: s.durationMinutes, language: s.language,
   inclusions: s.inclusions, requiredFields: s.requiredFields, pricingModel: s.pricingModel, price: s.price, currency: s.currency, leadTimeHours: s.leadTimeHours,
-  cancellationPolicy: s.cancellationPolicy, confirmationMode: s.confirmationMode,
+  cancellationPolicy: s.cancellationPolicy, confirmationMode: s.confirmationMode, onlinePayment: s.onlinePayment ?? "optional",
 });
 
 /** A public temple by its URL parts, with its active services when bookings are open. */

@@ -7,6 +7,7 @@ import { requireAccount } from "@/server/auth/guard";
 import { getProfile, listAddresses, listMyOrders } from "@/server/services/account";
 import AccountShell, { Loading } from "./AccountShell";
 import VerifyBanner from "./VerifyBanner";
+import ForYou from "@/components/store/ForYou";
 
 export const metadata: Metadata = { title: "My account", robots: { index: false, follow: false } };
 const DATE = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" });
@@ -57,5 +58,5 @@ async function Overview() {
 }
 
 export default function AccountPage() {
-  return <AccountShell active="overview" title="My account"><Suspense fallback={<Loading />}><Overview /></Suspense></AccountShell>;
+  return <AccountShell active="overview" title="My account"><Suspense fallback={<Loading />}><Overview /></Suspense><div className="-mx-4 sm:-mx-6"><ForYou /></div></AccountShell>;
 }

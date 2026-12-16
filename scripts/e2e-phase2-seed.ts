@@ -23,6 +23,17 @@ import { Booking, BookingDetails } from "../src/server/models/Booking";
 import { Pandit } from "../src/server/models/Pandit";
 import { Campaign, Donation, DonationRecipient } from "../src/server/models/Donation";
 import { Counter } from "../src/server/models/Counter";
+import { Devotional } from "../src/server/models/Devotional";
+import { DevotionalFavorite, Playlist } from "../src/server/models/Playlist";
+import { Product } from "../src/server/models/Product";
+import { WishlistItem } from "../src/server/models/WishlistItem";
+import { createDevotional, setDevotionalPublishState } from "../src/server/services/devotional";
+import { createProduct } from "../src/server/services/products";
+import { devotionalInputSchema, emptyDevotional } from "../src/lib/validation/devotional";
+import { emptySeo } from "../src/lib/validation/pages";
+import { Homepage } from "../src/server/models/Homepage";
+import { updateHomepage } from "../src/server/services/homepage";
+import { defaultData, type HomeSection } from "../src/lib/validation/homepage";
 import { Notification } from "../src/server/models/Notification";
 import { RateLimit } from "../src/server/models/RateLimit";
 import { AuditLog } from "../src/server/models/AuditLog";
@@ -39,7 +50,7 @@ import { campaignInputSchema, recipientInputSchema } from "../src/lib/validation
 import { panditInputSchema } from "../src/lib/validation/pandits";
 
 export const PASSWORD = "E2e-phase2-password!";
-const MODELS = [User, Temple, TempleService, TempleSlot, Booking, BookingDetails, Pandit, DonationRecipient, Campaign, Donation, Counter, Notification, RateLimit, AuditLog];
+const MODELS = [Homepage, Devotional, DevotionalFavorite, Playlist, Product, WishlistItem, User, Temple, TempleService, TempleSlot, Booking, BookingDetails, Pandit, DonationRecipient, Campaign, Donation, Counter, Notification, RateLimit, AuditLog];
 
 async function main() {
   await connectDB();
@@ -99,6 +110,18 @@ async function main() {
   const unknown = await saveRecipient(null, recipientInputSchema.parse({ legalName: "Unchecked Trust", verification: {}, payment: { method: "link", paymentUrl: "https://pay.example.com" }, receiptIssuer: "Unchecked Trust", taxDeductible: {} }));
   await saveCampaign(null, campaignInputSchema.parse({ recipientId: trust.id, title: "Annadanam", slug: "annadanam", purpose: "Free meals for pilgrims every day.", presetAmounts: [50_100, 110_000], minAmount: 10_100 }));
   await saveCampaign(null, campaignInputSchema.parse({ recipientId: unknown.id, title: "Hidden appeal", slug: "hidden-appeal", purpose: "Must never be shown to donors." }));
+
+  // Phase 3 (playlists, recommendations): aartis with and without a licensed recording, and related products.
+  for (const [slug, title, deity, audio] of [["ganesh-aarti", "Ganesh Aarti", "Ganesha", true], ["ganesh-chalisa", "Ganesh Chalisa", "Ganesha", false], ["durga-aarti", "Durga Aarti", "Durga", false]] as const) {
+    const d = await createDevotional(devotionalInputSchema.parse({ ...emptyDevotional, title, slug, type: slug.includes("chalisa") ? "chalisa" : "aarti", deity, language: "hindi", lyrics: "जय देव", reviewer: "Pt. Sharma", reviewedAt: "2026-11-01T00:00:00+05:30",
+      ...(audio ? { audioUrl: "https://cdn.example.com/ganesh.mp3", rights: { source: "Recorded for GodPuja", licence: "original", reference: "", expiresAt: "", withdrawn: false } } : {}) }));
+    await setDevotionalPublishState(d.id, { action: "publish" });
+  }
+  for (const [slug, name] of [["ganesh-idol", "Brass Ganesh Idol"], ["ganesh-diya", "Ganesh Diya Set"]]) {
+    await createProduct({ name, slug, sku: slug.toUpperCase(), shortDescription: "", description: "", images: [{ url: "https://example.com/a.jpg", alt: name }], category: null, brand: "", price: 49_900, salePrice: null, stock: 20, lowStockThreshold: 1, status: "active", isFeatured: false, attributes: [{ name: "Deity", value: "Ganesha" }], variants: [], shipping: { weightGrams: 0, length: 0, width: 0, height: 0, freeShipping: false }, seo: { ...emptySeo } });
+  }
+
+  await updateHomepage({ baseUpdatedAt: null, sections: [{ id: "p1", type: "pillars", enabled: true, data: structuredClone(defaultData.pillars) } as unknown as HomeSection] });
 
   await flushNotifications();
   const out = { password: PASSWORD, kashi: kashi.id, rudra: rudra.id, otherBooking: other.id, users: { admin: admin.email, customer: customer.email, customer2: customer2.email, operator: operator.email } };

@@ -2,6 +2,7 @@ import { connectDB } from "./db";
 import { Category } from "./models/Category";
 import { Page } from "./models/Page";
 import { Product } from "./models/Product";
+import { Playlist } from "./models/Playlist";
 import { loadRedirectMap } from "./services/redirects";
 import { RESERVED_SLUGS, validateSlug } from "@/lib/slug";
 import { vidhiExists } from "./services/vidhi";
@@ -62,6 +63,14 @@ export async function checkPath(path: string): Promise<RouteVerdict> {
   const [first, ...rest] = parts;
   if (STATIC.has(first) && rest.length === 0) return { kind: "ok" };
   if (first === "order" || first === "preview") return { kind: "ok" }; // token routes validate themselves
+  if (first === "playlists") {
+    // /playlists/<share token>: a real 404 as soon as sharing is turned off. Not cached: the proxy runs in its own module
+    // instance, so route handlers cannot clear its cache, and a revoked link must stop working at once (one indexed lookup).
+    const token = rest.join("/");
+    if (rest.length !== 1 || !/^[A-Za-z0-9_-]{16}$/.test(token)) return { kind: "notFound" };
+    try { await connectDB(); return (await Playlist.exists({ shareToken: token })) ? { kind: "ok" } : { kind: "notFound" }; }
+    catch { return { kind: "ok" }; } // DB down: the page decides (it 404s too)
+  }
   if (first === "product") {
     const slug = rest.join("/");
     if (rest.length !== 1 || !SEGMENT.test(slug) || slug.length > 80) return { kind: "notFound" };

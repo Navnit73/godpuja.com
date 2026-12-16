@@ -3,6 +3,7 @@ import { devotionalLangCode } from "@/lib/validation/devotional";
 import { AARTI_BASE, MANTRA_BASE, vidhiHref } from "@/lib/routes";
 import type { PublicDevotional } from "@/server/services/devotional";
 import AudioPlayer from "./AudioPlayer";
+import DevotionalActions from "./DevotionalActions";
 import DevotionalCardView from "./DevotionalCardView";
 import { ArrowRight } from "./Icons";
 import PageBand from "./PageBand";
@@ -33,6 +34,7 @@ export default function DevotionalView({ d, preview = false }: { d: PublicDevoti
         {d.cover && <StoreImage src={d.cover.url} alt={d.cover.alt} width={768} height={432} sizes="(min-width: 768px) 768px, 100vw" maxWidth={768} priority className="mb-10 aspect-[16/9] w-full rounded-lg object-cover" />}
         {d.summary && <p className="text-lg leading-relaxed text-muted sm:text-xl">{d.summary}</p>}
         {d.audio && <div className="mt-8"><AudioPlayer src={d.audio.url} title={d.title} credit={d.audio.credit} durationSeconds={d.audio.durationSeconds} /></div>}
+        {!preview && <DevotionalActions id={d.id} title={d.title} />}
 
         {d.lyrics && (
           <section aria-labelledby="lyrics" className="mt-12 sm:mt-16">

@@ -83,6 +83,11 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Shared playlists: anyone with the link may listen, but the link is not for search engines.
+        source: "/playlists/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }, { key: "Referrer-Policy", value: "no-referrer" }],
+      },
+      {
         // Secret-token preview: never leak the URL via Referer, never index, never cache.
         source: "/preview/:path*",
         headers: [

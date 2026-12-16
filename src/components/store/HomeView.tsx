@@ -8,6 +8,7 @@ import ProductCard from "./ProductCard";
 import { Section as PageSection } from "./PageView";
 import { ArrowRight, LotusOrnament, Mandala, QuoteIcon } from "./Icons";
 import StoreImage from "./StoreImage";
+import ForYou from "./ForYou";
 
 const external = (u: string) => /^https?:\/\//i.test(u);
 function Cta({ href, children, variant = "btn-primary" }: { href: string; children: React.ReactNode; variant?: string }) {
@@ -230,6 +231,7 @@ export default function HomeView({ sections }: { sections: PublicHomeSection[] }
     <main id="main" tabIndex={-1} className="flex-1 pb-8 sm:pb-12">
       {!hasHero && <h1 className="sr-only">GodPuja</h1>}
       {sections.map((s) => <Block key={s.id} s={s} />)}
+      <ForYou />
     </main>
   );
 }

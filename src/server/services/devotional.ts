@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import mongoose from "mongoose";
 import { ApiError } from "../api";
 import { connectDB } from "../db";
 import { renderMarkdown } from "../markdown";
@@ -301,3 +302,27 @@ export async function findLiveDevotionalCards(slugs: string[], now = new Date())
   return slugs.map((s) => by.get(s)).filter((r): r is NonNullable<typeof r> => !!r).map((r) => toCard(r, now));
 }
 export { MANTRA_TYPE_KEYS };
+
+/** A playlist entry: the card plus its audio, present only while the recording's rights are valid (checked now). */
+export type DevotionalTrack = DevotionalCard & { audio: PublicAudio | null };
+/** Live items by id, in the order given. Items that were unpublished or deleted are left out. */
+export async function findLiveTracks(ids: string[], now = new Date()): Promise<DevotionalTrack[]> {
+  const valid = ids.filter((id) => mongoose.isValidObjectId(id));
+  if (!valid.length) return [];
+  await connectDB();
+  const rows = await Devotional.find({ _id: { $in: valid }, ...liveFilter(now) }).select(`${CARD_FIELDS} audioDurationSeconds`).lean();
+  const by = new Map(rows.map((r) => [String(r._id), r]));
+  return valid.map((id) => by.get(id)).filter((r): r is NonNullable<typeof r> => !!r).map((r) => ({
+    ...toCard(r, now),
+    audio: audioPlayable(audioStatus(r.audioUrl, r.rights, now)) ? { url: r.audioUrl, durationSeconds: r.audioDurationSeconds ?? null, credit: r.rights.source } : null,
+  }));
+}
+
+/** Live items for given deities (recommendations), newest first, excluding `exclude` ids. */
+export async function findLiveCardsByDeity(deities: string[], exclude: string[], limit = 8, now = new Date()): Promise<DevotionalCard[]> {
+  if (!deities.length) return [];
+  await connectDB();
+  const rows = await Devotional.find({ ...liveFilter(now), deity: { $in: deities.map((d) => new RegExp(`^${escapeRegex(d)}$`, "i")) }, _id: { $nin: exclude.filter((id) => mongoose.isValidObjectId(id)) } })
+    .select(CARD_FIELDS).sort({ publishedAt: -1, _id: -1 }).limit(limit).lean();
+  return rows.map((r) => toCard(r, now));
+}

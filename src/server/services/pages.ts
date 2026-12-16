@@ -5,11 +5,13 @@ import { connectDB } from "../db";
 import { Page, type PageDoc } from "../models/Page";
 import { renderMarkdown } from "../markdown";
 import { clearRedirectsFrom, dropRedirectsTo, recordRedirects } from "./redirects";
+import { escapeRegex, isLive, iso, liveFilter } from "../utils";
 
 const pagePath = (slug: string) => (slug === "home" ? "/" : `/${slug}`);
 import type { ListPagesInput, PageInput, PageKind, PublishInput } from "@/lib/validation/pages";
 
 export type PageStatus = "draft" | "published" | "scheduled";
+export { isLive };
 
 export type AdminPage = {
   id: string;
@@ -31,21 +33,11 @@ export type AdminPage = {
 
 export type PageListItem = Pick<AdminPage, "id" | "kind" | "title" | "slug" | "status" | "publishAt" | "updatedAt"> & { live: boolean };
 
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const newToken = () => crypto.randomBytes(24).toString("base64url");
-const iso = (d?: Date | null) => (d ? d.toISOString() : null);
-
-/** A page is publicly visible if published, or scheduled with a publish time that has passed. */
-export const isLive = (p: { status: PageStatus; publishAt?: Date | null }, now = new Date()) =>
-  p.status === "published" || (p.status === "scheduled" && !!p.publishAt && p.publishAt <= now);
 
 /** Documents saved before `kind` existed have no field; they are plain pages. */
 export const kindFilter = (kind: PageKind): mongoose.QueryFilter<PageDoc> => (kind === "page" ? { kind: { $in: ["page", null] } } : { kind });
 const kindOf = (k: unknown): PageKind => (k === "blog" || k === "guide" ? k : "page");
-
-const liveFilter = (now: Date): mongoose.QueryFilter<PageDoc> => ({
-  $or: [{ status: "published" as const }, { status: "scheduled" as const, publishAt: { $lte: now } }],
-});
 
 function toAdmin(p: PageDoc): AdminPage {
   return {
@@ -285,19 +277,24 @@ export type PostCard = {
   coverImageUrl: string; coverImageAlt: string; publishedAt: string | null;
 };
 
-/** Live posts of one kind (or both), newest first. `page` is 1-based. */
-export async function findPublicPosts(kind: Exclude<PageKind, "page"> | "all", { page = 1, limit = 12, q }: { page?: number; limit?: number; q?: string } = {}, now = new Date()) {
+/** Live posts of one kind (or both), newest first. `page` is 1-based. Pass `skipCount: true` when total isn't needed (homepage, type-ahead). */
+export async function findPublicPosts(
+  kind: Exclude<PageKind, "page"> | "all",
+  { page = 1, limit = 12, q, skipCount = false }: { page?: number; limit?: number; q?: string; skipCount?: boolean } = {},
+  now = new Date(),
+) {
   await connectDB();
   const rx = q ? new RegExp(escapeRegex(q), "i") : null;
   const filter: mongoose.QueryFilter<PageDoc> = { ...(kind === "all" ? { kind: { $in: ["blog", "guide"] } } : { kind }), ...liveFilter(now), ...(rx ? { $and: [{ $or: [{ title: rx }, { description: rx }] }] } : {}) }; // $and: liveFilter already owns the top-level $or
   const [rows, total] = await Promise.all([
     Page.find(filter).select("kind title slug description coverImageUrl coverImageAlt publishedAt")
       .sort({ publishedAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
-    Page.countDocuments(filter),
+    skipCount ? Promise.resolve(-1) : Page.countDocuments(filter),
   ]);
   const items: PostCard[] = rows.map((p) => ({
     id: String(p._id), kind: p.kind === "guide" ? "guide" : "blog", title: p.title, slug: p.slug, excerpt: p.description ?? "",
     coverImageUrl: p.coverImageUrl ?? "", coverImageAlt: p.coverImageAlt ?? "", publishedAt: iso(p.publishedAt),
   }));
-  return { items, total, page, pages: Math.max(1, Math.ceil(total / limit)) };
+  const count = skipCount ? items.length : total;
+  return { items, total: count, page, pages: Math.max(1, Math.ceil(count / limit)) };
 }

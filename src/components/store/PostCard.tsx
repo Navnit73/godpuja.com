@@ -1,9 +1,8 @@
-/* eslint-disable @next/next/no-img-element -- remote CMS images from any host; Cloudinary ones are resized via lib/image */
 import Link from "next/link";
 import { formatDate } from "@/lib/format";
-import { responsive } from "@/lib/image";
 import type { PostCard as Post } from "@/server/services/pages";
 import { ArrowRight } from "./Icons";
+import StoreImage from "./StoreImage";
 
 const KIND_LABEL = { blog: "Blog", guide: "Guide" } as const;
 
@@ -26,7 +25,7 @@ export default function PostCard({ p, showKind = false, headingLevel = 3, featur
     <li className={`group relative flex flex-col gap-5 ${featured ? "sm:col-span-2 lg:col-span-3 md:grid md:grid-cols-2 md:items-center md:gap-10" : ""}`}>
       <div className={`aspect-16/9 w-full overflow-hidden rounded-lg bg-sandal-100 ${featured ? "md:aspect-4/3" : ""}`}>
         {p.coverImageUrl
-          ? <img {...responsive(p.coverImageUrl, featured ? "(min-width: 768px) 50vw, 100vw" : "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw", featured ? 960 : 640)} alt={p.coverImageAlt} loading={featured ? "eager" : "lazy"} decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover transition-transform duration-500 ease-standard group-hover:scale-[1.04]" />
+          ? <StoreImage src={p.coverImageUrl} alt={p.coverImageAlt} width={featured ? 960 : 640} height={featured ? 540 : 360} sizes={featured ? "(min-width: 768px) 50vw, 100vw" : "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"} maxWidth={featured ? 960 : 640} priority={featured} className="h-full w-full object-cover transition-transform duration-500 ease-standard group-hover:scale-[1.04]" />
           : <CoverFallback kind={p.kind} />}
       </div>
       <div className={`flex flex-1 flex-col ${featured ? "md:justify-center" : ""}`}>

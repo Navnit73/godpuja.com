@@ -5,7 +5,7 @@ import AddressFields, { TextField, type Country } from "@/components/store/Addre
 import Modal from "@/components/ui/Modal";
 import { addressLines, type Address } from "@/lib/address";
 import { api, ApiClientError } from "@/lib/api";
-import { MAX_ADDRESSES } from "@/lib/validation/account";
+import { MAX_ADDRESSES } from "@/lib/routes";
 import type { SavedAddress } from "@/server/services/account";
 
 type Draft = Address & { label: string; phone: string; isDefault: boolean };

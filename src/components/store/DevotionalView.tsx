@@ -1,14 +1,13 @@
-/* eslint-disable @next/next/no-img-element -- remote CMS images from any host */
 import Link from "next/link";
-import { responsive } from "@/lib/image";
-import { AARTI_BASE, devotionalLangCode, MANTRA_BASE } from "@/lib/validation/devotional";
-import { vidhiHref } from "@/lib/validation/vidhi";
+import { devotionalLangCode } from "@/lib/validation/devotional";
+import { AARTI_BASE, MANTRA_BASE, vidhiHref } from "@/lib/routes";
 import type { PublicDevotional } from "@/server/services/devotional";
 import AudioPlayer from "./AudioPlayer";
 import DevotionalCardView from "./DevotionalCardView";
 import { ArrowRight } from "./Icons";
 import PageBand from "./PageBand";
 import ProductCard from "./ProductCard";
+import StoreImage from "./StoreImage";
 
 const DATE = new Intl.DateTimeFormat("en-IN", { dateStyle: "long", timeZone: "Asia/Kolkata" });
 const H = ({ id, children }: { id: string; children: React.ReactNode }) => (
@@ -31,7 +30,7 @@ export default function DevotionalView({ d, preview = false }: { d: PublicDevoti
         </p>
       </PageBand>
       <article className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
-        {d.cover && <img {...responsive(d.cover.url, "(min-width: 768px) 768px, 100vw", 768)} alt={d.cover.alt} fetchPriority="high" decoding="async" referrerPolicy="no-referrer" className="mb-10 aspect-[16/9] w-full rounded-lg object-cover" />}
+        {d.cover && <StoreImage src={d.cover.url} alt={d.cover.alt} width={768} height={432} sizes="(min-width: 768px) 768px, 100vw" maxWidth={768} priority className="mb-10 aspect-[16/9] w-full rounded-lg object-cover" />}
         {d.summary && <p className="text-lg leading-relaxed text-muted sm:text-xl">{d.summary}</p>}
         {d.audio && <div className="mt-8"><AudioPlayer src={d.audio.url} title={d.title} credit={d.audio.credit} durationSeconds={d.audio.durationSeconds} /></div>}
 

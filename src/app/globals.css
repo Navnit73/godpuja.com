@@ -48,10 +48,8 @@
   --color-gold-600: #9a5b08;
   --color-gold-700: #7a4a00;
 
-  /* Mist greys */
+  /* Mist greys (static steps; sandal-100 and sandal-200 are mapped in @theme inline to semantic tokens) */
   --color-sandal-50: #ffffff;
-  --color-sandal-100: #f5f6f8;
-  --color-sandal-200: #e4e6eb;
   --color-sandal-300: #d3d6dd;
   --color-sandal-400: #a9aeb9;
 
@@ -62,40 +60,7 @@
   --color-tulsi-500: #2e9467;
   --color-tulsi-700: #0f7b4a;
 
-  /* Semantic tokens (switch with theme) */
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-surface: var(--surface);
-  --color-muted: var(--muted);
-  --color-border: var(--border);
-  --color-input-border: var(--input-border);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-accent: var(--accent);
-  --color-cta: var(--color-saffron-500); /* marigold fill: Add to cart, Checkout, Pay. Always ink text, never used as text. */
-  --color-cta-foreground: var(--color-kumkum-900);
-
-  /* Radius scale: 3px small, 4px medium, 5px large. Nothing is fully round except circles (avatars, dots). */
-  --radius-xs: 3px;
-  --radius-sm: 3px;
-  --radius-md: 4px;
-  --radius-lg: 5px;
-  --radius-xl: 5px;
-  --radius-2xl: 5px;
-  --radius-3xl: 5px;
-
-  /* Elevation: neutral and light. Cards use borders; shadows are for menus, drawers and modals. */
-  --shadow-elev-1: 0 1px 2px rgb(20 22 26 / 0.06);
-  --shadow-elev-2: 0 2px 8px rgb(20 22 26 / 0.08);
-  --shadow-elev-3: 0 4px 16px rgb(20 22 26 / 0.10);
-  --shadow-elev-4: 0 8px 24px rgb(20 22 26 / 0.14);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-
-  /* Flat panel fills (the old gradient names are kept so components keep working). White text >= 4.5:1 on all but dawn. */
-  --gradient-sacred: linear-gradient(var(--color-kumkum-900), var(--color-kumkum-900));
-  --gradient-dusk: linear-gradient(var(--color-kumkum-950), var(--color-kumkum-950));
-  --gradient-tulsi: linear-gradient(var(--color-tulsi-700), var(--color-tulsi-700));
-  --gradient-dawn: linear-gradient(var(--color-sandal-100), var(--color-sandal-100));
 
   /* Modal / drawer scrim (the only translucent token; not a frosted surface) */
   --color-scrim: rgb(20 22 26 / 0.5);
@@ -118,21 +83,81 @@
   --text-3xl: 1.875rem;
   --text-4xl: 2.25rem;
   --text-5xl: 3rem;
+}
 
-  --font-sans: var(--font-hind), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+/*
+  Dynamic design tokens (@theme inline): Tailwind utilities emit direct var(...) references so runtime CMS theme
+  overrides on :root (storefront) or scoped preview containers (/admin/theme) take effect with zero CSS rebuilds.
+*/
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-sandal-100: var(--surface-muted);
+  --color-sandal-200: var(--border);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-input-border: var(--input-border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-cta: var(--cta);
+  --color-cta-foreground: var(--cta-foreground);
+  --color-dark-panel: var(--dark-panel);
+
+  /* Radius scale: configurable via CMS radiusPreset (default: 3px / 4px / 5px). */
+  --radius-xs: var(--theme-radius-sm);
+  --radius-sm: var(--theme-radius-sm);
+  --radius-md: var(--theme-radius-md);
+  --radius-lg: var(--theme-radius-lg);
+  --radius-xl: var(--theme-radius-lg);
+  --radius-2xl: var(--theme-radius-lg);
+  --radius-3xl: var(--theme-radius-lg);
+
+  /* Elevation scale: configurable via CMS shadowPreset. */
+  --shadow-elev-1: var(--theme-shadow-1);
+  --shadow-elev-2: var(--theme-shadow-2);
+  --shadow-elev-3: var(--theme-shadow-3);
+  --shadow-elev-4: var(--theme-shadow-4);
+
+  /* Flat panel fills (old gradient names retained for compatibility). */
+  --gradient-sacred: linear-gradient(var(--dark-panel), var(--dark-panel));
+  --gradient-dusk: linear-gradient(var(--dark-panel), var(--dark-panel));
+  --gradient-tulsi: linear-gradient(var(--color-tulsi-700), var(--color-tulsi-700));
+  --gradient-dawn: linear-gradient(var(--surface-muted), var(--surface-muted));
+
+  /* Typography families: configurable via CMS fontSans / fontDisplay presets. */
+  --font-sans: var(--theme-font-sans);
+  --font-display: var(--theme-font-display);
 }
 
 :root {
   --background: #ffffff;
   --foreground: var(--color-kumkum-900);
   --surface: #ffffff;
+  --surface-muted: #f5f6f8;
   --muted: #5b616e;
-  --border: var(--color-sandal-200); /* decorative dividers and card edges */
+  --border: #e4e6eb; /* decorative dividers and card edges */
   --input-border: #868c99; /* form control edges: >= 3:1 on surface/background (WCAG 1.4.11) */
   --primary: var(--color-kumkum-900); /* ink: links, outline buttons, active chips */
   --primary-foreground: #ffffff;
   --accent: var(--color-gold-600); /* focus ring: >= 3:1 on white */
+  --cta: var(--color-saffron-500); /* marigold fill: Add to cart, Checkout, Pay. Always ink text, never used as text. */
+  --cta-foreground: var(--color-kumkum-900);
+  --dark-panel: var(--color-kumkum-950); /* footer, announcement bar, dark hero strips */
+  --btn-primary-bg: var(--cta);
+  --btn-primary-fg: var(--cta-foreground);
+  --btn-primary-border: transparent;
+  --theme-radius-sm: 3px;
+  --theme-radius-md: 4px;
+  --theme-radius-lg: 5px;
+  --theme-btn-radius: 4px;
+  --theme-shadow-1: 0 1px 2px rgb(20 22 26 / 0.06);
+  --theme-shadow-2: 0 2px 8px rgb(20 22 26 / 0.08);
+  --theme-shadow-3: 0 4px 16px rgb(20 22 26 / 0.10);
+  --theme-shadow-4: 0 8px 24px rgb(20 22 26 / 0.14);
+  --theme-font-sans: var(--font-hind), ui-sans-serif, system-ui, sans-serif;
+  --theme-font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
@@ -142,7 +167,7 @@
     -webkit-text-size-adjust: 100%;
   }
   /* Dark panels: the gold-600 focus ring is only ~3:1 there, so switch to light gold (>= 9:1). */
-  .bg-dusk, .bg-sacred, .bg-tulsi, .bg-kumkum-950 { --accent: var(--color-gold-300); }
+  .bg-dusk, .bg-sacred, .bg-tulsi, .bg-kumkum-950, .bg-dark-panel { --accent: var(--color-gold-300); }
   body {
     /* Safety net: a stray wide element must never widen the mobile layout viewport (page zooms out / pans sideways).
        clip (not hidden) keeps position: sticky working. */
@@ -193,9 +218,10 @@
   &:focus-visible { top: 1rem; outline: 2px solid var(--color-accent); outline-offset: 2px; }
 }
 
-/* Buttons: 4px corners, bold display label, state layer on hover/press. No shadows. */
+/* Buttons: token-driven corners & fill, bold display label, state layer on hover/press. No shadows. */
 @utility btn {
-  @apply relative inline-flex min-h-11 select-none items-center justify-center overflow-hidden rounded-md px-5 py-2.5 font-display text-sm font-bold transition-all duration-200 ease-standard;
+  @apply relative inline-flex min-h-11 select-none items-center justify-center overflow-hidden px-5 py-2.5 font-display text-sm font-bold transition-all duration-200 ease-standard;
+  border-radius: var(--theme-btn-radius);
   &::after {
     content: "";
     position: absolute;
@@ -210,7 +236,10 @@
 }
 
 @utility btn-primary {
-  @apply btn bg-cta text-cta-foreground;
+  @apply btn;
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+  border: 1.5px solid var(--btn-primary-border);
 }
 
 @utility btn-outline {

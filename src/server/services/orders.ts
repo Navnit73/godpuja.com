@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import mongoose, { type ClientSession } from "mongoose";
 import { ApiError } from "../api";
 import { connectDB } from "../db";
-import { Counter } from "../models/Counter";
+import { nextNumber } from "./sequence";
 import { env } from "../env";
 import { Order, type Actor, type Address, type OrderDoc, type OrderItem, type OrderStatus, type PaymentStatus } from "../models/Order";
 import { Product } from "../models/Product";
@@ -18,27 +18,25 @@ import { trackingLink } from "@/lib/carriers";
 import { BASE_CURRENCY, formatMoney, minorToDecimal } from "@/lib/money";
 import { dayRangeUtc } from "@/lib/time";
 import type { CheckoutInput, ListOrdersInput } from "@/lib/validation/orders";
+import { computeStockFlags, dupKey, escapeRegex, isId, iso } from "../utils";
 
 const SYSTEM: Actor = { id: null, name: "System" };
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const isId = (id: string) => mongoose.isValidObjectId(id);
-const dupKey = (e: unknown) => (e as { code?: number })?.code === 11000;
-const iso = (d?: Date | null) => (d ? d.toISOString() : null);
+
+/** Recompute denormalised stock flags on affected products inside the active transaction so index-backed filters stay exact. */
+async function syncProductStockFlags(productIds: (string | mongoose.Types.ObjectId)[], session: ClientSession) {
+  const uniqueIds = [...new Set(productIds.map(String))];
+  if (!uniqueIds.length) return;
+  const rows = await Product.find({ _id: { $in: uniqueIds } }).session(session).select("stock variants lowStockThreshold").lean();
+  if (!rows.length) return;
+  await Product.bulkWrite(
+    rows.map((p) => ({ updateOne: { filter: { _id: p._id }, update: { $set: computeStockFlags(p) } } })),
+    { session, timestamps: false },
+  );
+}
 
 // ---------- order numbers ----------
 /** GP-YYMM-NNNNNN. One atomic $inc per month; a number may be skipped if a checkout later fails, never reused. */
-export async function nextOrderNumber(now = new Date()) {
-  const ym = `${String(now.getUTCFullYear()).slice(2)}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const c = await Counter.findOneAndUpdate({ _id: `order-${ym}` }, { $inc: { n: 1 } }, { upsert: true, returnDocument: "after" }).lean();
-      return `GP-${ym}-${String(c!.n).padStart(6, "0")}`;
-    } catch (err) {
-      if (dupKey(err) && attempt < 3) continue; // two first-ever upserts of the same counter raced
-      throw err;
-    }
-  }
-}
+export const nextOrderNumber = (now = new Date()) => nextNumber("GP", "order", now);
 
 // ---------- checkout ----------
 export type CheckoutResult = {
@@ -76,7 +74,7 @@ export function assertShippable(country: string) {
  * last unit) aborts the whole transaction, so stock is never partially taken. A retry with the same Idempotency-Key
  * returns the original order without touching stock again.
  */
-export async function placeOrder(input: CheckoutInput, idempotencyKey: string, opts: { userId?: string | null } = {}): Promise<CheckoutResult> {
+export async function placeOrder(input: CheckoutInput, idempotencyKey: string, opts: { userId?: string | null; onCreated?: (slugs: string[]) => void } = {}): Promise<CheckoutResult> {
   assertShippable(input.shippingAddress.country);
   await connectDB();
   const requestHash = hashRequest(input, opts.userId && isId(opts.userId) ? opts.userId : null);
@@ -91,7 +89,9 @@ export async function placeOrder(input: CheckoutInput, idempotencyKey: string, o
   const session = await mongoose.startSession();
   try {
     let result!: CheckoutResult;
+    let purchasedSlugs: string[] = [];
     await session.withTransaction(async () => {
+      purchasedSlugs = [];
       // On a transient retry the callback re-runs from scratch; a competing request with the same key may have won.
       const existing = await Order.findOne({ idempotencyKey }).session(session).lean();
       if (existing) { result = replayOf(existing, requestHash); return; }
@@ -111,6 +111,8 @@ export async function placeOrder(input: CheckoutInput, idempotencyKey: string, o
           : await Product.updateOne({ _id: l.productId, status: "active", stock: { $gte: l.qty } }, { $inc: { stock: -l.qty, soldCount: l.qty } }, { session, timestamps: false });
         if (res.matchedCount === 0) throw new ApiError("CONFLICT", `${l.name} just sold out or has less stock than you asked for. Please review your cart.`, { items: "Stock changed" });
       }
+      await syncProductStockFlags(lines.map((l) => l.productId), session);
+      purchasedSlugs = [...new Set(lines.map((l) => l.slug).filter(Boolean))];
 
       const base = computePricing(lines);
       // Coupon: checked and counted inside this transaction, so two checkouts can never both take the last use, and a
@@ -147,7 +149,10 @@ export async function placeOrder(input: CheckoutInput, idempotencyKey: string, o
       const o = doc.toObject() as OrderDoc;
       result = { orderId: String(o._id), orderNumber: o.orderNumber, accessToken: o.accessToken, status: o.status, currency: o.currency, payment: { method: o.payment.method, status: o.payment.status }, created: true };
     });
-    if (result.created) defer(() => sendOrderPlaced(result.orderId));
+    if (result.created) {
+      if (purchasedSlugs.length) opts.onCreated?.(purchasedSlugs);
+      defer(() => sendOrderPlaced(result.orderId));
+    }
     return result;
   } catch (err) {
     if (dupKey(err)) {
@@ -298,12 +303,18 @@ async function missingOrConflict(id: string, message: string): Promise<never> {
   throw new ApiError("CONFLICT", message);
 }
 
-/** Put a cancelled order's units back. Missing products/variants (deleted since) are skipped. */
+/** Put a cancelled order's units back in one bulk write + resync denormalised stock flags. Missing products/variants (deleted since) are skipped. */
 async function restoreStock(items: OrderItem[], session: ClientSession) {
-  for (const i of items) {
-    if (i.variantSku) await Product.updateOne({ _id: i.product, "variants.sku": i.variantSku }, { $inc: { "variants.$.stock": i.qty, soldCount: -i.qty } }, { session, timestamps: false });
-    else await Product.updateOne({ _id: i.product }, { $inc: { stock: i.qty, soldCount: -i.qty } }, { session, timestamps: false });
-  }
+  if (!items.length) return;
+  await Product.bulkWrite(
+    items.map((i) =>
+      i.variantSku
+        ? { updateOne: { filter: { _id: i.product, "variants.sku": i.variantSku }, update: { $inc: { "variants.$.stock": i.qty, soldCount: -i.qty } } } }
+        : { updateOne: { filter: { _id: i.product }, update: { $inc: { stock: i.qty, soldCount: -i.qty } } } },
+    ),
+    { session, timestamps: false },
+  );
+  await syncProductStockFlags(items.map((i) => i.product), session);
 }
 
 /**

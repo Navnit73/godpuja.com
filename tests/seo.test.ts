@@ -167,7 +167,7 @@ describe("SEO data (godpuja_test)", () => {
     await createPage(page("draft-page"));
     await updateCategory(hidden.id, { ...emptyCategory, name: "Hidden", slug: "hidden", isActive: false, baseUpdatedAt: hidden.updatedAt });
     const paths = (await findSitemapEntries()).map((e) => e.path).sort();
-    expect(paths).toEqual(["/", "/about", "/product/diya", "/shop", "/shop/kits"]);
+    expect(paths).toEqual(["/", "/about", "/book-a-pooja", "/product/diya", "/shop", "/shop/kits"]);
     expect(await findPublicProduct("in-hidden")).toBeNull();
   });
 });

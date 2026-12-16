@@ -5,7 +5,7 @@ import { gzipSync } from "node:zlib";
 
 const BASE = process.env.BASE ?? "http://localhost:3200";
 const COOKIE = process.argv.includes("--cookie") ? process.argv[process.argv.indexOf("--cookie") + 1] : "";
-const pages = (process.env.PAGES ?? "/,/category/puja-kits,/product/bench-product-7,/search?q=brass,/cart,/checkout,/login").split(",");
+const pages = (process.env.PAGES ?? "/,/shop/puja-kits,/product/bench-product-7,/search?q=brass,/cart,/checkout,/login").split(",");
 const ADMIN_MARKERS = ["@dnd-kit", "react-hook-form", "ImagePicker", "SectionEditor", "/admin/"];
 const cache = new Map();
 

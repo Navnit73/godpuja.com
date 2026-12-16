@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
+import { io } from "next/cache";
 import { Suspense } from "react";
 import Link from "next/link";
 import AddToCart from "@/components/store/AddToCart";
@@ -11,8 +11,7 @@ import ProductCard from "@/components/store/ProductCard";
 import ProductGallery from "@/components/store/ProductGallery";
 import { ShieldIcon, TruckIcon } from "@/components/store/Icons";
 import { env } from "@/server/env";
-import { getPublicProduct } from "@/server/public/catalog";
-import { findRelated } from "@/server/services/products";
+import { getPublicProduct, getPublicRelatedProducts } from "@/server/public/catalog";
 import ProductReviews from "@/components/store/ProductReviews";
 import RecentlyViewed from "@/components/store/RecentlyViewed";
 import Stars from "@/components/store/Stars";
@@ -28,7 +27,7 @@ async function load(params: Props["params"]) {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  await connection();
+  await io();
   const p = await load(params);
   if (!p) return { robots: { index: false } };
   const title = p.seo.title || p.name;
@@ -43,8 +42,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 async function Related({ slug }: { slug: string }) {
-  await connection();
-  const items = await findRelated(slug);
+  await io();
+  const items = await getPublicRelatedProducts(slug);
   if (!items.length) return null;
   return (
     <section aria-labelledby="related" className="mt-16 sm:mt-20">
@@ -61,7 +60,7 @@ const TRUST = "flex items-center gap-3 rounded-lg bg-sandal-100 px-4 py-3 text-s
 const TRUST_ICON = "h-5 w-5 shrink-0 text-foreground";
 
 async function Content({ params }: Props) {
-  await connection();
+  await io();
   const p = await load(params);
   // Known limitation (same as CMS pages): the 404 UI streams with HTTP 200; Stage 10 adds the proper status.
   if (!p) notFound();

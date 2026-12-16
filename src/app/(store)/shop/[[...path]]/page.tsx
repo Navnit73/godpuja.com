@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
+import { io } from "next/cache";
 import { Suspense } from "react";
 import Link from "next/link";
 import PageBand from "@/components/store/PageBand";
@@ -11,8 +11,7 @@ import { isFiltered, parseListing } from "@/lib/listing";
 import { categoryHref, SHOP } from "@/lib/shop-url";
 import { publicProductsSchema } from "@/lib/validation/catalog";
 import { env } from "@/server/env";
-import { findCategoryTree, findPublicCategory } from "@/server/services/categories";
-import { findFacets, findPublicProducts } from "@/server/services/products";
+import { getCategoryTree, getPublicCategory, getPublicFacets, getPublicProductListing } from "@/server/public/catalog";
 
 type Props = PageProps<"/shop/[[...path]]">;
 
@@ -28,7 +27,7 @@ async function pathOf(params: Props["params"]) {
 const site = () => env().SITE_URL.replace(/\/$/, "");
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  await connection();
+  await io();
   const path = await pathOf(params);
   if (path === null) return { robots: { index: false } };
   const sp = await searchParams;
@@ -43,7 +42,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       robots: filtered ? { index: false, follow: true } : undefined, openGraph: { type: "website", title: "Shop", description, url: canonical },
     };
   }
-  const cat = await findPublicCategory(path);
+  const cat = await getPublicCategory(path);
   if (!cat) return { robots: { index: false } };
   const title = cat.seo.title || cat.name;
   const description = cat.seo.description || cat.description || undefined;
@@ -61,14 +60,18 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 }
 
 async function Content({ params, searchParams }: Props) {
-  await connection();
+  await io();
   const path = await pathOf(params);
   if (path === null) notFound();
   const sp = await searchParams;
 
   if (path === "") {
     const query = parseListing(sp, { category: undefined, q: undefined });
-    const [result, tree, facets] = await Promise.all([findPublicProducts(query), findCategoryTree(), findFacets(query)]);
+    const [result, tree, facets] = await Promise.all([
+      getPublicProductListing(query),
+      getCategoryTree(),
+      getPublicFacets(undefined, query.minPrice, query.maxPrice),
+    ]);
     return (
       <main id="main" tabIndex={-1} className="w-full flex-1">
         <JsonLd data={breadcrumbLd(env().SITE_URL, [{ name: "Home", path: "/" }, { name: "Shop", path: SHOP }])} />
@@ -86,10 +89,13 @@ async function Content({ params, searchParams }: Props) {
     );
   }
 
-  const cat = await findPublicCategory(path);
+  const cat = await getPublicCategory(path);
   if (!cat) notFound();
   const query = parseListing(sp, { category: path, q: undefined });
-  const [result, facets] = await Promise.all([findPublicProducts(query), findFacets(query)]);
+  const [result, facets] = await Promise.all([
+    getPublicProductListing(query),
+    getPublicFacets(path, query.minPrice, query.maxPrice),
+  ]);
   const crumbs = [{ name: "Shop", path: SHOP }, ...cat.breadcrumbs.map((b) => ({ name: b.name, path: categoryHref(b.path) }))];
   return (
     <main id="main" tabIndex={-1} className="w-full flex-1">

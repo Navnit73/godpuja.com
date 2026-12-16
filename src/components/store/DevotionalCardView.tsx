@@ -1,8 +1,7 @@
-/* eslint-disable @next/next/no-img-element -- remote CMS images from any host */
 import Link from "next/link";
-import { responsive } from "@/lib/image";
-import { devotionalHref } from "@/lib/validation/devotional";
+import { devotionalHref } from "@/lib/routes";
 import type { DevotionalCard } from "@/server/services/devotional";
+import StoreImage from "./StoreImage";
 
 /** An aarti or mantra in a list: cover, kind and deity, title, a short excerpt, and an "Audio" badge when a licensed recording is offered. */
 export default function DevotionalCardView({ d }: { d: DevotionalCard }) {
@@ -11,7 +10,7 @@ export default function DevotionalCardView({ d }: { d: DevotionalCard }) {
       <Link href={devotionalHref(d.type, d.slug)} className="flex h-full flex-col gap-3 rounded-lg">
         <div className="relative overflow-hidden rounded-lg bg-sandal-100">
           {d.cover
-            ? <img {...responsive(d.cover.url, "(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 90vw", 400)} alt={d.cover.alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="aspect-[4/3] w-full object-cover transition-transform duration-500 ease-standard group-hover:scale-[1.04]" />
+            ? <StoreImage src={d.cover.url} alt={d.cover.alt} width={400} height={300} sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 90vw" maxWidth={400} className="aspect-[4/3] w-full object-cover transition-transform duration-500 ease-standard group-hover:scale-[1.04]" />
             : <div className="flex aspect-[4/3] w-full items-center justify-center font-sans text-5xl font-semibold text-sandal-400" aria-hidden="true">ॐ</div>}
           {d.hasAudio && <span className="badge-primary absolute left-2 top-2">Audio</span>}
         </div>

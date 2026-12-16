@@ -1,13 +1,12 @@
-/* eslint-disable @next/next/no-img-element -- remote CMS images from any host; Cloudinary ones are resized via lib/image */
 import Link from "next/link";
 import { formatDate } from "@/lib/format";
-import { responsive } from "@/lib/image";
 import { env } from "@/server/env";
 import { getPublicPosts } from "@/server/public/pages";
 import type { PublicPage } from "@/server/services/pages";
 import Breadcrumbs from "./Breadcrumbs";
 import { ArrowRight } from "./Icons";
 import { Section } from "./PageView";
+import StoreImage from "./StoreImage";
 
 const SECTION_OF = {
   blog: { name: "Blog", href: "/blog", label: "Blog", more: "More from the blog", back: "All blog posts" },
@@ -47,7 +46,7 @@ export default async function PostView({ page }: { page: PublicPage & { kind: "b
             </div>
 
             {page.coverImageUrl && (
-              <img {...responsive(page.coverImageUrl, "(min-width: 1280px) 760px, (min-width: 1024px) 60vw, 100vw", 1280)} alt={page.coverImageAlt} fetchPriority="high" referrerPolicy="no-referrer" className="mt-8 aspect-16/9 w-full rounded-lg object-cover" />
+              <StoreImage src={page.coverImageUrl} alt={page.coverImageAlt} width={1280} height={720} sizes="(min-width: 1280px) 760px, (min-width: 1024px) 60vw, 100vw" maxWidth={1280} priority className="mt-8 aspect-16/9 w-full rounded-lg object-cover" />
             )}
 
             <div className="mt-10 max-w-3xl space-y-10 sm:text-lg [&_.content]:sm:text-lg [&_.content]:sm:leading-8 [&_.content_h2]:font-display [&_.content_h3]:font-display [&_.content_blockquote]:rounded-md [&_.content_blockquote]:bg-saffron-100 [&_.content_blockquote]:py-3 [&_.content_blockquote]:pr-4 [&_.content_li]:marker:text-foreground">
@@ -82,7 +81,7 @@ export default async function PostView({ page }: { page: PublicPage & { kind: "b
                   {related.map((p) => (
                     <li key={p.id} className="group flex gap-3">
                       <div className="h-16 w-20 shrink-0 overflow-hidden rounded-md bg-sacred">
-                        {p.coverImageUrl && <img {...responsive(p.coverImageUrl, "80px", 160)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover" />}
+                        {p.coverImageUrl && <StoreImage src={p.coverImageUrl} alt="" width={80} height={64} sizes="80px" maxWidth={160} className="h-full w-full object-cover" />}
                       </div>
                       <div className="min-w-0">
                         {p.publishedAt && <time dateTime={p.publishedAt} className="text-xs text-muted">{formatDate(p.publishedAt)}</time>}

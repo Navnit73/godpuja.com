@@ -107,3 +107,44 @@ export function orderRefund(site: string, to: string, orderNumber: string, amoun
   const cta = { label: "View your order", url };
   return { to, subject: `${h} — ${site}`, html: layout(site, h, p, cta), text: text(h, p, cta) };
 }
+
+// ---------- bookings (PRD v1.1 §6.4 steps 9–11, §10) ----------
+export type BookingSummary = { reference: string; what: string; where: string; when: string; status: string; amount: string; arrival: string };
+const bookingLines = (b: BookingSummary) => [`Reference: ${b.reference}`, `Pooja: ${b.what}`, `Where: ${b.where}`, `When: ${b.when}`, `Status: ${b.status}`, `Price: ${b.amount}`, ...(b.arrival ? [b.arrival] : [])];
+
+export function bookingCreated(site: string, to: string, b: BookingSummary, confirmed: boolean, url: string): OutgoingEmail {
+  const h = confirmed ? `Your booking ${b.reference} is confirmed` : `We received your booking request ${b.reference}`;
+  const p = [confirmed ? "Your place is reserved." : "This is not confirmed yet. We will email you as soon as it is accepted or if anything changes.", ...bookingLines(b)];
+  const cta = { label: "View your booking", url };
+  return { to, subject: `${h} — ${site}`, html: layout(site, h, p, cta), text: text(h, p, cta) };
+}
+
+export function bookingUpdate(site: string, to: string, b: BookingSummary, note: string, url: string): OutgoingEmail {
+  const h = `Booking ${b.reference}: ${b.status}`;
+  const p = [...bookingLines(b), ...(note ? [`Message: ${note}`] : [])];
+  const cta = { label: "View your booking", url };
+  return { to, subject: `${h} — ${site}`, html: layout(site, h, p, cta), text: text(h, p, cta) };
+}
+
+/** To temple operators / operations staff. No devotee details in email: they open the booking in admin. */
+export function staffNewBooking(site: string, to: string, b: BookingSummary, url: string): OutgoingEmail {
+  const h = `New booking ${b.reference}`;
+  const p = [`${b.what} — ${b.when}.`, `Status: ${b.status}.`, "Open the booking to see the details and respond."];
+  const cta = { label: "Open booking", url };
+  return { to, subject: `${h} — ${site}`, html: layout(site, h, p, cta), text: text(h, p, cta) };
+}
+
+// ---------- donations (PRD v1.1 §7). Never called an invoice or a tax receipt. ----------
+export function donationPledged(site: string, to: string, d: { reference: string; recipient: string; purpose: string; amount: string; payTo: string[]; receiptIssuer: string }, url: string): OutgoingEmail {
+  const h = `Your donation ${d.reference}: how to complete it`;
+  const p = [`Thank you for choosing to give ${d.amount} to ${d.recipient} for ${d.purpose}.`, "Please pay the recipient directly using these details, quoting your reference:", ...d.payTo, `Receipts are issued by ${d.receiptIssuer}. This email is not a receipt.`];
+  const cta = { label: "View your donation", url };
+  return { to, subject: `${h} — ${site}`, html: layout(site, h, p, cta), text: text(h, p, cta) };
+}
+
+export function donationStatus(site: string, to: string, d: { reference: string; recipient: string; amount: string; status: string; note: string; receiptIssuer: string }, url: string): OutgoingEmail {
+  const h = `Donation ${d.reference}: ${d.status}`;
+  const p = [`${d.amount} to ${d.recipient}.`, ...(d.note ? [d.note] : []), `Any receipt is issued by ${d.receiptIssuer}, not by ${site}.`];
+  const cta = { label: "View your donation", url };
+  return { to, subject: `${h} — ${site}`, html: layout(site, h, p, cta), text: text(h, p, cta) };
+}

@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element -- remote CMS images from any host; Cloudinary ones are resized via lib/image */
 import Link from "next/link";
 import type { PublicHomeSection } from "@/server/services/homepage";
 import DevotionalCardView from "./DevotionalCardView";
@@ -7,8 +6,8 @@ import VidhiCardView from "./VidhiCardView";
 import { PILLARS } from "@/lib/pillars";
 import ProductCard from "./ProductCard";
 import { Section as PageSection } from "./PageView";
-import { responsive } from "@/lib/image";
 import { ArrowRight, LotusOrnament, Mandala, QuoteIcon } from "./Icons";
+import StoreImage from "./StoreImage";
 
 const external = (u: string) => /^https?:\/\//i.test(u);
 function Cta({ href, children, variant = "btn-primary" }: { href: string; children: React.ReactNode; variant?: string }) {
@@ -59,7 +58,7 @@ function Block({ s }: { s: PublicHomeSection }) {
               {s.imageUrl && (
                 <div className="relative">
                   <div className="absolute -inset-3 rounded-3xl border border-gold-300 opacity-40" aria-hidden="true" />
-                  <img {...responsive(s.imageUrl, "(min-width: 768px) 50vw, 100vw", 640)} alt={s.imageAlt} fetchPriority="high" referrerPolicy="no-referrer" className="relative aspect-4/3 w-full rounded-2xl object-cover" />
+                  <StoreImage src={s.imageUrl} alt={s.imageAlt} width={640} height={480} sizes="(min-width: 768px) 50vw, 100vw" maxWidth={640} priority className="relative aspect-4/3 w-full rounded-2xl object-cover" />
                 </div>
               )}
             </div>
@@ -76,7 +75,7 @@ function Block({ s }: { s: PublicHomeSection }) {
             const inner = (
               <>
                 <div className={`relative overflow-hidden ${tall ? "md:flex-1" : ""}`}>
-                  <img {...responsive(b.imageUrl, "(min-width: 640px) 50vw, 100vw", 640)} alt={b.imageAlt} loading="lazy" decoding="async" referrerPolicy="no-referrer"
+                  <StoreImage src={b.imageUrl} alt={b.imageAlt} width={640} height={280} sizes="(min-width: 640px) 50vw, 100vw" maxWidth={640}
                     className={`aspect-16/7 w-full object-cover transition-transform duration-500 ease-standard group-hover:scale-105 ${tall ? "md:absolute md:inset-0 md:aspect-auto md:h-full" : ""}`} />
                 </div>
                 {(b.heading || b.text || b.linkUrl) && (
@@ -115,7 +114,7 @@ function Block({ s }: { s: PublicHomeSection }) {
                 <Link href={`/shop/${c.path}`} className="group flex flex-col items-center gap-3 text-center">
                   <span className="block w-full max-w-36 rounded-full bg-dawn p-1.5 ring-1 ring-sandal-200 transition-all duration-200 ease-standard group-hover:-translate-y-1 group-hover:shadow-elev-2 group-hover:ring-2 group-hover:ring-gold-400">
                     {c.image.url
-                      ? <img {...responsive(c.image.url, "(min-width: 1024px) 160px, 33vw", 320)} alt={c.image.alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="aspect-square w-full rounded-full object-cover" />
+                      ? <StoreImage src={c.image.url} alt={c.image.alt} width={160} height={160} sizes="(min-width: 1024px) 160px, 33vw" maxWidth={320} className="aspect-square w-full rounded-full object-cover" />
                       : <span className="flex aspect-square w-full items-center justify-center rounded-full bg-saffron-50 font-display text-4xl font-semibold text-primary" aria-hidden="true">{c.name.charAt(0)}</span>}
                   </span>
                   <span className="text-sm font-medium text-foreground transition-colors group-hover:text-primary sm:text-base">{c.name}</span>

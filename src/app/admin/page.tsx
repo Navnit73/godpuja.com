@@ -7,7 +7,7 @@ import { formatMoney } from "@/lib/money";
 import { currentUser } from "@/server/auth/guard";
 import { can } from "@/server/auth/permissions";
 import { listOrders } from "@/server/services/orders";
-import { listProducts } from "@/server/services/products";
+import { countAllProducts, listProducts } from "@/server/services/products";
 import { userStats } from "@/server/services/users";
 import { PaymentBadge, StatusBadge } from "./orders/badges";
 
@@ -33,16 +33,16 @@ export default async function Dashboard() {
   const canOrders = can(user.role, "orders:read");
   const canProducts = can(user.role, "products:read");
 
-  const [users, orders, products, lowStock] = await Promise.all([
+  const [users, orders, productCount, lowStock] = await Promise.all([
     can(user.role, "users:read") ? userStats() : null,
     canOrders ? listOrders({ page: 1, limit: 6 }) : null,
-    canProducts ? listProducts({ page: 1, limit: 1 }) : null,
+    canProducts ? countAllProducts() : null,
     canProducts ? listProducts({ page: 1, limit: 5, lowStock: "1" }) : null,
   ]);
 
   const stats: Stat[] = [];
   if (orders) stats.push({ label: "Total orders", value: orders.total.toLocaleString("en-IN"), icon: "orders", tone: "saffron", href: "/admin/orders" });
-  if (products) stats.push({ label: "Products", value: products.total.toLocaleString("en-IN"), icon: "products", tone: "gold", href: "/admin/products" });
+  if (productCount !== null) stats.push({ label: "Products", value: productCount.toLocaleString("en-IN"), icon: "products", tone: "gold", href: "/admin/products" });
   if (lowStock) stats.push({ label: "Low stock", value: lowStock.total, hint: lowStock.total ? "Needs restock" : "All stocked", icon: "alert", tone: lowStock.total ? "kumkum" : "tulsi", href: "/admin/inventory?lowStock=1" });
   if (users) stats.push({ label: "Customers", value: users.customers.toLocaleString("en-IN"), hint: `${users.staff} staff`, icon: "users", tone: "tulsi", href: "/admin/users" });
 

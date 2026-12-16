@@ -40,7 +40,8 @@ const schema = new mongoose.Schema(
   },
   { timestamps: true },
 );
-schema.index({ status: 1, category: 1, publishedAt: -1 });
+schema.index({ status: 1, category: 1, publishedAt: -1, _id: -1 });
+schema.index({ status: 1, publishedAt: -1, _id: -1 });
 schema.index({ status: 1, publishAt: 1 });
 schema.index({ tags: 1 });
 schema.index({ title: "text", summary: "text", deity: "text", tags: "text" }, { weights: { title: 5, deity: 3, tags: 2, summary: 1 } });

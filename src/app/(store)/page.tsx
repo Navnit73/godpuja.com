@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { connection } from "next/server";
+import { io } from "next/cache";
 import Logo from "@/components/Logo";
 import HomeView from "@/components/store/HomeView";
 import JsonLd from "@/components/JsonLd";
@@ -24,7 +24,7 @@ async function load() {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  await connection();
+  await io();
   const r = await load();
   if (r.kind === "page") return buildPageMetadata(r.page, env().SITE_URL);
   const s = await getSiteSettings();
@@ -36,7 +36,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 async function HomeContent() {
-  await connection();
+  await io();
   const [r, s, footer] = await Promise.all([load(), getSiteSettings(), getPublicFooter().catch(() => null)]);
   const ld = <JsonLd data={siteLd(env().SITE_URL, { siteName: s.siteName, logoUrl: s.logoUrl, sameAs: footer?.social.map((x) => x.url) ?? [] })} />;
   if (r.kind === "sections") return <>{ld}<HomeView sections={r.home.sections} /></>;

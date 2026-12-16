@@ -1,4 +1,5 @@
 import mongoose, { type InferSchemaType, type Model } from "mongoose";
+import { computeFacetTokens, computeStockFlags } from "../utils";
 
 const variantSchema = new mongoose.Schema(
   {
@@ -26,6 +27,10 @@ const productSchema = new mongoose.Schema(
     effectivePrice: { type: Number, default: 0, min: 0 }, // salePrice ?? price; denormalised for filter/sort
     stock: { type: Number, default: 0, min: 0 }, // used only when there are no variants
     lowStockThreshold: { type: Number, default: 5, min: 0 },
+    // Denormalised flags kept in sync on writes/stock updates so stock, low-stock and facet queries stay index-backed.
+    inStock: { type: Boolean },
+    isLowStock: { type: Boolean },
+    facetTokens: { type: [String], default: undefined },
     status: { type: String, enum: ["draft", "active", "upcoming", "archived"], default: "draft" },
     isFeatured: { type: Boolean, default: false },
     attributes: [{ _id: false, name: String, value: String }],
@@ -46,15 +51,44 @@ const productSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
-productSchema.index({ status: 1, category: 1, createdAt: -1 });
+
+productSchema.pre("validate", function () {
+  const flags = computeStockFlags(this);
+  this.inStock = flags.inStock;
+  this.isLowStock = flags.isLowStock;
+  this.facetTokens = computeFacetTokens(this.attributes);
+  if (this.effectivePrice == null || this.isModified("price") || this.isModified("salePrice")) {
+    this.effectivePrice = this.salePrice ?? this.price ?? 0;
+  }
+});
+
+productSchema.pre("insertMany", function (docs: Record<string, unknown>[]) {
+  for (const d of docs) {
+    const flags = computeStockFlags(d as Parameters<typeof computeStockFlags>[0]);
+    d.inStock = flags.inStock;
+    d.isLowStock = flags.isLowStock;
+    d.facetTokens = computeFacetTokens(d.attributes as Parameters<typeof computeFacetTokens>[0]);
+    if (d.effectivePrice == null) d.effectivePrice = (d.salePrice as number | null | undefined) ?? (d.price as number | undefined) ?? 0;
+  }
+});
+
+// Core storefront & category-scoped sort indexes (all include _id tiebreaker to prevent in-memory sorts).
+productSchema.index({ status: 1, category: 1, createdAt: -1, _id: -1 });
+productSchema.index({ status: 1, category: 1, effectivePrice: 1, _id: 1 });
+productSchema.index({ status: 1, category: 1, soldCount: -1, _id: -1 });
+productSchema.index({ status: 1, category: 1, ratingAvg: -1, ratingCount: -1, _id: -1 });
+productSchema.index({ status: 1, brand: 1, createdAt: -1, _id: -1 });
+productSchema.index({ status: 1, inStock: 1, createdAt: -1, _id: -1 });
+productSchema.index({ status: 1, facetTokens: 1, createdAt: -1, _id: -1 });
 productSchema.index({ status: 1, isFeatured: 1, createdAt: -1, _id: -1 });
 productSchema.index({ status: 1, createdAt: -1, _id: -1 });
 productSchema.index({ status: 1, soldCount: -1, _id: -1 });
-productSchema.index({ status: 1, effectivePrice: 1 });
+productSchema.index({ status: 1, effectivePrice: 1, _id: 1 });
 productSchema.index({ status: 1, ratingAvg: -1, ratingCount: -1, _id: -1 });
+productSchema.index({ isLowStock: 1, updatedAt: -1, _id: -1 });
 productSchema.index({ "variants.sku": 1 }, { unique: true, partialFilterExpression: { "variants.sku": { $type: "string" } } });
 productSchema.index({ name: "text", shortDescription: "text", brand: "text" }, { weights: { name: 5, brand: 2, shortDescription: 1 } });
-productSchema.index({ updatedAt: -1 });
+productSchema.index({ updatedAt: -1, _id: -1 });
 
 export type ProductDoc = Omit<InferSchemaType<typeof productSchema>, "variants"> & {
   _id: mongoose.Types.ObjectId; createdAt: Date; updatedAt: Date;

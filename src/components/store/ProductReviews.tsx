@@ -1,5 +1,5 @@
 import { STARS } from "@/lib/rating";
-import { findPublicReviews } from "@/server/services/reviews";
+import { getPublicProductReviews } from "@/server/public/catalog";
 import ReviewForm from "./ReviewForm";
 import Stars from "./Stars";
 
@@ -7,7 +7,7 @@ const DATE = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "
 
 /** Published, verified-purchase reviews with the star breakdown; the form to write one is in the browser (it depends on who is signed in). */
 export default async function ProductReviews({ productId, slug }: { productId: string; slug: string }) {
-  const { items, summary } = await findPublicReviews(productId);
+  const { items, summary } = await getPublicProductReviews(productId, slug);
   return (
     <section aria-labelledby="reviews" className="mt-16 grid gap-6 border-t border-sandal-200 pt-12 sm:mt-20 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-14">
       <h2 id="reviews" className="section-title text-2xl sm:text-3xl">Customer reviews</h2>

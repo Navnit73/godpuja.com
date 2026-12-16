@@ -13,9 +13,8 @@ export type VidhiCategory = (typeof VIDHI_CATEGORIES)[number]["key"];
 export const VIDHI_CATEGORY_KEYS = VIDHI_CATEGORIES.map((c) => c.key) as [VidhiCategory, ...VidhiCategory[]];
 export const vidhiCategoryLabel = (k: string) => VIDHI_CATEGORIES.find((c) => c.key === k)?.label ?? k;
 
-/** Public path of a guide. Guides live under /pooja-vidhi/ so their slugs never collide with CMS pages. */
-export const VIDHI_BASE = "/pooja-vidhi";
-export const vidhiHref = (slug: string) => `${VIDHI_BASE}/${slug}`;
+import { VIDHI_BASE, vidhiHref } from "@/lib/routes";
+export { VIDHI_BASE, vidhiHref };
 
 const slugPart = z.string().trim().toLowerCase().min(1, "Enter a slug").max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use lowercase letters, numbers and single dashes");
 /** A reference to another record by slug; "" = not set. */

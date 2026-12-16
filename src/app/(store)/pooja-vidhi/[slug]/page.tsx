@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
+import { io } from "next/cache";
 import { Suspense } from "react";
 import JsonLd from "@/components/JsonLd";
 import VidhiView from "@/components/store/VidhiView";
@@ -20,7 +20,7 @@ async function load(params: Props["params"]) {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  await connection();
+  await io();
   const v = await load(params);
   if (!v) return { robots: { index: false } };
   const title = v.seo.title || v.title;
@@ -35,7 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 async function Content({ params }: Props) {
-  await connection();
+  await io();
   const v = await load(params);
   if (!v) notFound();
   const site = env().SITE_URL;

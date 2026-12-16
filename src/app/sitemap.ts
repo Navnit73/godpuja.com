@@ -6,8 +6,8 @@ import { findSitemapEntries } from "@/server/services/sitemap";
 
 async function entries() {
   "use cache";
-  cacheTag("pages", "products", "categories");
-  cacheLife({ stale: 300, revalidate: 900, expire: 86400 });
+  cacheTag("sitemap", "page-list", "product-list", "categories", "vidhi-list", "devotional-list");
+  cacheLife("sitemap");
   return (await findSitemapEntries()).map((e) => ({ path: e.path, lastModified: e.lastModified.toISOString() }));
 }
 

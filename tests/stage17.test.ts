@@ -13,7 +13,7 @@ import { createDevotional, setDevotionalPublishState } from "@/server/services/d
 import { findPublicHomepage, updateHomepage } from "@/server/services/homepage";
 import { findSiteSettings, getSeoSettings, updateSeoSettings } from "@/server/services/settings";
 import { createVidhi, setVidhiPublishState } from "@/server/services/vidhi";
-import { COMING_SOON, PILLARS } from "@/lib/pillars";
+import { PILLARS } from "@/lib/pillars";
 import { validateSlug } from "@/lib/slug";
 import { defaultData, homeSectionSchema, type HomeSection, type SectionType } from "@/lib/validation/homepage";
 import { emptyDevotional, devotionalInputSchema } from "@/lib/validation/devotional";
@@ -27,16 +27,15 @@ const sec = <T extends SectionType>(type: T, data: Record<string, unknown> = {},
 const REVIEWED = { reviewer: "Pt. Sharma", reviewedAt: "2026-11-01T00:00:00+05:30" };
 
 describe("pillars", () => {
-  it("lists the five pillars and Donate; a pillar that is not live has a coming-soon page", () => {
+  it("lists the five pillars and Donate, all live since Phase 2", () => {
     expect(PILLARS.map((p) => p.key)).toEqual(["shop", "temples", "book", "vidhi", "aarti", "donate"]);
-    for (const p of PILLARS.filter((x) => !x.live)) expect(Object.values(COMING_SOON).some((c) => `/${c.path}` === p.href), p.key).toBe(true);
-    for (const p of PILLARS.filter((x) => x.live)) expect(Object.values(COMING_SOON).some((c) => `/${c.path}` === p.href), p.key).toBe(false);
+    expect(PILLARS.every((p) => p.live)).toBe(true);
   });
-  it("coming-soon URLs are reserved, so no CMS page can take them before the real page ships", () => {
-    for (const c of Object.values(COMING_SOON)) expect(validateSlug(c.path), c.path).toMatch(/reserved/);
+  it("pillar URLs are reserved, so no CMS page can take them", () => {
+    for (const p of PILLARS) expect(validateSlug(p.href.slice(1)), p.href).toMatch(/reserved/);
   });
-  it("every coming-soon page exists in the app", () => {
-    for (const c of Object.values(COMING_SOON)) expect(fs.existsSync(`src/app/(store)/${c.path}/page.tsx`), c.path).toBe(true);
+  it("every pillar page exists in the app", () => {
+    for (const p of PILLARS) expect(fs.existsSync(`src/app/(store)${p.href}/page.tsx`) || fs.existsSync(`src/app/(store)${p.href}/[[...path]]/page.tsx`), p.href).toBe(true);
   });
 });
 

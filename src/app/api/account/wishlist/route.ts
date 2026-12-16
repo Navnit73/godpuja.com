@@ -3,7 +3,7 @@ import { handle, ok, readJson } from "@/server/api";
 import { requireUser } from "@/server/auth/guard";
 import { addToWishlist, wishlistIds } from "@/server/services/wishlist";
 
-export const GET = handle(async () => ok({ ids: await wishlistIds(String((await requireUser())._id)) }));
+export const GET = handle(async () => ok({ ids: await wishlistIds(String((await requireUser())._id)) }, { headers: { "Cache-Control": "private, no-store" } }));
 
 export const POST = handle(async (req) => {
   const user = await requireUser();

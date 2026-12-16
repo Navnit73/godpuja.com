@@ -35,8 +35,10 @@ const pageSchema = new mongoose.Schema(
   { timestamps: true },
 );
 pageSchema.index({ status: 1, publishAt: 1 });
-pageSchema.index({ updatedAt: -1 });
-pageSchema.index({ kind: 1, status: 1, publishedAt: -1 }); // blog / guide listings, newest first
+pageSchema.index({ status: 1, slug: 1 });
+pageSchema.index({ updatedAt: -1, _id: -1 });
+pageSchema.index({ kind: 1, status: 1, publishedAt: -1, _id: -1 }); // blog / guide listings, newest first (no in-memory sort)
+pageSchema.index({ title: "text", description: "text" }, { weights: { title: 5, description: 1 } });
 
 export type PageDoc = InferSchemaType<typeof pageSchema> & { _id: mongoose.Types.ObjectId; createdAt: Date; updatedAt: Date };
 

@@ -1,9 +1,8 @@
-/* eslint-disable @next/next/no-img-element -- remote CMS images from any host; Cloudinary ones are resized via lib/image */
 import Link from "next/link";
 import { formatMoney } from "@/lib/money";
 import type { PublicProduct } from "@/server/services/products";
-import { responsive } from "@/lib/image";
 import Stars from "./Stars";
+import StoreImage from "./StoreImage";
 import WishlistButton from "./WishlistButton";
 
 /** Flat product tile: mist image plate with the offer tag, then name, rating and price. No border or shadow. */
@@ -16,7 +15,7 @@ export default function ProductCard({ p, className = "" }: { p: PublicProduct; c
       <Link href={`/product/${p.slug}`} className="flex h-full flex-col gap-3 rounded-lg">
         <div className="relative overflow-hidden rounded-lg bg-sandal-100">
           {p.image
-            ? <img {...responsive(p.image.url, "(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 45vw", 320)} alt={p.image.alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="aspect-square w-full object-cover transition-transform duration-500 ease-standard group-hover:scale-[1.04]" />
+            ? <StoreImage src={p.image.url} alt={p.image.alt} width={320} height={320} sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 45vw" maxWidth={320} className="aspect-square w-full object-cover transition-transform duration-500 ease-standard group-hover:scale-[1.04]" />
             : <div className="flex aspect-square w-full items-center justify-center font-sans text-5xl font-semibold text-sandal-400" aria-hidden="true">ॐ</div>}
           <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
             {off > 0 && <span className="badge bg-cta font-display font-bold text-cta-foreground">{off}% off</span>}

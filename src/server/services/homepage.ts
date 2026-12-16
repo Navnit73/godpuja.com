@@ -99,11 +99,11 @@ export async function findPublicHomepage(now = new Date()): Promise<PublicHomepa
   const devResults = new Map<string, DevotionalCard[]>();
   await Promise.all([
     ...sections.filter(isRail).map(async (s) => railResults.set(s.id, await findRail({ kind: s.type, category: s.data.category, limit: s.data.limit }, catPath, index?.hidden))),
-    ...sections.flatMap((s) => (s.type === "latestPosts" ? [s] : [])).map(async (s) => postResults.set(s.id, (await findPublicPosts(s.data.kind, { limit: s.data.limit }, now)).items)),
-    ...sections.flatMap((s) => (s.type === "vidhiHighlights" ? [s] : [])).map(async (s) => vidhiResults.set(s.id, (await findPublicVidhiList({ page: 1, limit: s.data.limit }, now)).items)),
+    ...sections.flatMap((s) => (s.type === "latestPosts" ? [s] : [])).map(async (s) => postResults.set(s.id, (await findPublicPosts(s.data.kind, { limit: s.data.limit, skipCount: true }, now)).items)),
+    ...sections.flatMap((s) => (s.type === "vidhiHighlights" ? [s] : [])).map(async (s) => vidhiResults.set(s.id, (await findPublicVidhiList({ page: 1, limit: s.data.limit, skipCount: true, skipFacets: true }, now)).items)),
     ...sections.flatMap((s) => (s.type === "devotionalHighlights" ? [s] : [])).map(async (s) => {
       const types: readonly DevotionalType[] = s.data.kind === "aarti" ? ["aarti"] : s.data.kind === "mantras" ? MANTRA_TYPE_KEYS : ["aarti", ...MANTRA_TYPE_KEYS];
-      devResults.set(s.id, (await findPublicDevotionalList({ types, page: 1, limit: s.data.limit }, now)).items);
+      devResults.set(s.id, (await findPublicDevotionalList({ types, page: 1, limit: s.data.limit, skipCount: true, skipFacets: true }, now)).items);
     }),
   ]);
 

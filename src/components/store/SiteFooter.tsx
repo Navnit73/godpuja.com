@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { connection } from "next/server";
+import { io } from "next/cache";
 import Logo from "@/components/Logo";
 import { getPublicFooter } from "@/server/public/footer";
 import type { PublicFooter, PublicLink } from "@/server/services/footer";
@@ -43,7 +43,7 @@ export function FooterShell() {
 }
 
 export default async function SiteFooter() {
-  await connection(); // request-time read; the build never needs the database
+  await io(); // prefetchable cached read; build never needs the database
   // Chrome must never take the page down: if the read fails, render without a footer (logged for ops).
   const f = await getPublicFooter().catch((e) => { console.error("[footer] read failed", e); return null; });
   if (!f) return (

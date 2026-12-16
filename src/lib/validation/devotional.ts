@@ -39,10 +39,8 @@ export type AudioLicence = (typeof AUDIO_LICENCES)[number]["key"];
 export const AUDIO_LICENCE_KEYS = AUDIO_LICENCES.map((l) => l.key) as [AudioLicence, ...AudioLicence[]];
 export const audioLicenceLabel = (k: string) => AUDIO_LICENCES.find((l) => l.key === k)?.label ?? k;
 
-export const AARTI_BASE = "/aarti";
-export const MANTRA_BASE = "/mantras";
-export const devotionalBase = (type: string) => (type === "aarti" ? AARTI_BASE : MANTRA_BASE);
-export const devotionalHref = (type: string, slug: string) => `${devotionalBase(type)}/${slug}`;
+import { AARTI_BASE, MANTRA_BASE, devotionalBase, devotionalHref } from "@/lib/routes";
+export { AARTI_BASE, MANTRA_BASE, devotionalBase, devotionalHref };
 
 const slugPart = z.string().trim().toLowerCase().min(1, "Enter a slug").max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use lowercase letters, numbers and single dashes");
 const refSlug = z.string().trim().toLowerCase().max(80).refine((v) => v === "" || /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v), "Use a slug like ganesh-aarti");

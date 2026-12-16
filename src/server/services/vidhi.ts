@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import mongoose from "mongoose";
 import { ApiError } from "../api";
 import { connectDB } from "../db";
 import { renderMarkdown } from "../markdown";
@@ -13,17 +12,12 @@ import { findCards, VISIBLE_STATUSES, type PublicProduct } from "./products";
 import { vidhiCategoryLabel, vidhiHref, type ListVidhiInput, type VidhiCategory, type VidhiInput } from "@/lib/validation/vidhi";
 import { publishProblems } from "@/lib/vidhi-rules";
 import type { PublishInput } from "@/lib/validation/pages";
+import { escapeRegex, isId, isLive, iso, liveFilter } from "../utils";
 
-const isId = (id: string) => mongoose.isValidObjectId(id);
-const iso = (d?: Date | null) => (d ? d.toISOString() : null);
 const newToken = () => crypto.randomBytes(24).toString("base64url");
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export type VidhiStatus = VidhiDoc["status"];
-/** Live = published, or scheduled with a publish time that has passed. */
-export const isLive = (p: { status: VidhiStatus; publishAt?: Date | null }, now = new Date()) =>
-  p.status === "published" || (p.status === "scheduled" && !!p.publishAt && p.publishAt <= now);
-const liveFilter = (now: Date) => ({ $or: [{ status: "published" as const }, { status: "scheduled" as const, publishAt: { $lte: now } }] });
+export { isLive };
 
 // ---------- admin ----------
 export type AdminVidhi = Omit<VidhiInput, "reviewedAt"> & {
@@ -249,17 +243,21 @@ export async function findPreviewVidhi(token: string, now = new Date()): Promise
   return v ? toPublic(v, now) : null;
 }
 
-export async function findPublicVidhiList({ category, page = 1, limit = 12, q }: { category?: VidhiCategory; page?: number; limit?: number; q?: string }, now = new Date()) {
+export async function findPublicVidhiList(
+  { category, page = 1, limit = 12, q, skipCount = false, skipFacets = false }: { category?: VidhiCategory; page?: number; limit?: number; q?: string; skipCount?: boolean; skipFacets?: boolean },
+  now = new Date(),
+) {
   await connectDB();
   const base = liveFilter(now);
   const rx = q ? new RegExp(escapeRegex(q), "i") : null;
   const filter = { ...base, ...(category ? { category } : {}), ...(rx ? { $and: [{ $or: [{ title: rx }, { deity: rx }, { tags: rx }, { summary: rx }] }] } : {}) };
   const [rows, total, counts] = await Promise.all([
     Vidhi.find(filter).select(CARD_FIELDS).sort({ publishedAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
-    Vidhi.countDocuments(filter),
-    Vidhi.aggregate<{ _id: VidhiCategory; n: number }>([{ $match: base }, { $group: { _id: "$category", n: { $sum: 1 } } }]),
+    skipCount ? Promise.resolve(-1) : Vidhi.countDocuments(filter),
+    skipFacets ? Promise.resolve([] as { _id: VidhiCategory; n: number }[]) : Vidhi.aggregate<{ _id: VidhiCategory; n: number }>([{ $match: base }, { $group: { _id: "$category", n: { $sum: 1 } } }]),
   ]);
-  return { items: rows.map(toCard), total, page, limit, pages: Math.max(1, Math.ceil(total / limit)), counts: Object.fromEntries(counts.map((c) => [c._id, c.n])) as Partial<Record<VidhiCategory, number>> };
+  const count = skipCount ? rows.length : total;
+  return { items: rows.map(toCard), total: count, page, limit, pages: Math.max(1, Math.ceil(count / limit)), counts: Object.fromEntries(counts.map((c) => [c._id, c.n])) as Partial<Record<VidhiCategory, number>> };
 }
 
 /** Live guides for the sitemap, newest first. */

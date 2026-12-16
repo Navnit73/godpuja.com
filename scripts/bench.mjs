@@ -38,8 +38,8 @@ async function runCase({ name, kind, target, urlFor, warm = true }) {
   return { name, kind, url: urlFor(0), statuses: [...statuses], p50: r1(pct(metric, 50)), p95: r1(p95), max: r1(Math.max(...metric)), target, pass: p95 < target && [...statuses].every((s) => s < 400) };
 }
 
-const CAT = "/category/puja-kits";
-const LEAF = "/category/puja-kits/puja-kits-sub-0";
+const CAT = "/shop/puja-kits";
+const LEAF = "/shop/puja-kits/puja-kits-sub-0";
 const cases = [
   // Public pages (cached reads): TTFB target 200 ms
   { name: "home", kind: "page", target: 200, urlFor: () => "/" },

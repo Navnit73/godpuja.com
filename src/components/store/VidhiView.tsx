@@ -1,13 +1,12 @@
-/* eslint-disable @next/next/no-img-element -- remote CMS images from any host */
 import Link from "next/link";
 import { formatMoney } from "@/lib/money";
-import { responsive } from "@/lib/image";
-import { VIDHI_BASE } from "@/lib/validation/vidhi";
+import { VIDHI_BASE } from "@/lib/routes";
 import type { PublicVidhi } from "@/server/services/vidhi";
 import { LotusOrnament } from "./Icons";
 import PageBand from "./PageBand";
 import ProductCard from "./ProductCard";
 import DevotionalCardView from "./DevotionalCardView";
+import StoreImage from "./StoreImage";
 import VidhiCardView from "./VidhiCardView";
 
 const DATE = new Intl.DateTimeFormat("en-IN", { dateStyle: "long", timeZone: "Asia/Kolkata" });
@@ -32,7 +31,7 @@ export default function VidhiView({ v, preview = false }: { v: PublicVidhi; prev
         </p>
       </PageBand>
       <article className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
-        {v.cover && <img {...responsive(v.cover.url, "(min-width: 768px) 768px, 100vw", 768)} alt={v.cover.alt} fetchPriority="high" decoding="async" referrerPolicy="no-referrer" className="mb-8 aspect-[16/9] w-full rounded-2xl object-cover" />}
+        {v.cover && <StoreImage src={v.cover.url} alt={v.cover.alt} width={768} height={432} sizes="(min-width: 768px) 768px, 100vw" maxWidth={768} priority className="mb-8 aspect-[16/9] w-full rounded-2xl object-cover" />}
         {v.summaryHtml && <div className="content text-lg" dangerouslySetInnerHTML={{ __html: v.summaryHtml }} />}
         {(v.author || v.reviewer) && (
           <p className="mt-4 text-sm text-muted">

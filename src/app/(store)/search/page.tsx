@@ -10,7 +10,7 @@ import PageBand from "@/components/store/PageBand";
 import ProductListing from "@/components/store/ProductListing";
 import { parseListing } from "@/lib/listing";
 import { findFacets, findPublicProducts } from "@/server/services/products";
-import { cleanQuery, contentCounts } from "@/server/services/search";
+import { cleanQuery, contentCounts, searchContentOverview } from "@/server/services/search";
 import { findPublicDevotionalList } from "@/server/services/devotional";
 import { findPublicPosts } from "@/server/services/pages";
 import { findPublicVidhiList } from "@/server/services/vidhi";
@@ -60,22 +60,38 @@ async function Content({ searchParams }: Props) {
   const text = cleanQuery(query.q ?? "");
   const active = !!query.q && allowed;
 
-  // Products: exact full-text search first; if that finds nothing, partial words ("gane" finds "Ganesha").
+  // Run product search and content search in parallel (single pass instead of sequential waterfall + duplicate count/preview reads).
   let partial = false;
-  let products = active && !tab ? await findPublicProducts(query) : null;
-  if (products && products.total === 0) { const alt = await findPublicProducts(query, { partial: true }); if (alt.total > 0) { products = alt; partial = true; } }
-  const facets = active && !tab && products ? await findFacets(query, { partial }) : undefined;
-  const counts = active ? await contentCounts(text) : { vidhi: 0, devotional: 0, posts: 0 };
-  const preview = active && !tab ? await Promise.all([
-    counts.vidhi ? findPublicVidhiList({ q: text, limit: 3 }) : null,
-    counts.devotional ? findPublicDevotionalList({ types: DEVOTIONAL_TYPE_KEYS, q: text, limit: 3 }) : null,
-    counts.posts ? findPublicPosts("all", { q: text, limit: 3 }) : null,
-  ]) : null;
-  const full = active && tab
-    ? tab === "vidhi" ? await findPublicVidhiList({ q: text, page, limit: PER })
-    : tab === "devotional" ? await findPublicDevotionalList({ types: DEVOTIONAL_TYPE_KEYS, q: text, page, limit: PER })
-    : await findPublicPosts("all", { q: text, page, limit: PER })
-    : null;
+  let products: Awaited<ReturnType<typeof findPublicProducts>> | null = null;
+  let facets: Awaited<ReturnType<typeof findFacets>> | undefined;
+  let counts = { vidhi: 0, devotional: 0, posts: 0 };
+  let overview: Awaited<ReturnType<typeof searchContentOverview>> | null = null;
+  let full:
+    | Awaited<ReturnType<typeof findPublicVidhiList>>
+    | Awaited<ReturnType<typeof findPublicDevotionalList>>
+    | Awaited<ReturnType<typeof findPublicPosts>>
+    | null = null;
+
+  if (active && !tab) {
+    const [prodRes, ov] = await Promise.all([findPublicProducts(query), searchContentOverview(text, 3)]);
+    products = prodRes;
+    overview = ov;
+    counts = ov.counts;
+    if (products.total === 0) {
+      const alt = await findPublicProducts(query, { partial: true });
+      if (alt.total > 0) { products = alt; partial = true; }
+    }
+    if (products.total > 0) facets = await findFacets(query, { partial });
+  } else if (active && tab) {
+    const [cnts, tabRes] = await Promise.all([
+      contentCounts(text),
+      tab === "vidhi" ? findPublicVidhiList({ q: text, page, limit: PER, skipFacets: true })
+        : tab === "devotional" ? findPublicDevotionalList({ types: DEVOTIONAL_TYPE_KEYS, q: text, page, limit: PER, skipFacets: true })
+        : findPublicPosts("all", { q: text, page, limit: PER }),
+    ]);
+    counts = cnts;
+    full = tabRes;
+  }
   const nothing = active && !tab && (products?.total ?? 0) === 0 && counts.vidhi + counts.devotional + counts.posts === 0;
   const countOf = (t: Tab) => (t === "vidhi" ? counts.vidhi : t === "devotional" ? counts.devotional : t === "posts" ? counts.posts : null);
   const pages = full ? full.pages : 1;
@@ -129,9 +145,9 @@ async function Content({ searchParams }: Props) {
           </>
         ) : (
           <>
-            {preview?.[0] && counts.vidhi > 0 && <Section text={text} title="Pooja Vidhi" total={counts.vidhi} tabKey="vidhi"><ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">{preview[0].items.map((v) => <VidhiCardView key={v.id} v={v} />)}</ul></Section>}
-            {preview?.[1] && counts.devotional > 0 && <Section text={text} title="Aarti & Mantras" total={counts.devotional} tabKey="devotional"><ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">{preview[1].items.map((d) => <DevotionalCardView key={d.id} d={d} />)}</ul></Section>}
-            {preview?.[2] && counts.posts > 0 && <Section text={text} title="Blog & guides" total={counts.posts} tabKey="posts"><ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">{preview[2].items.map((p) => <PostCard key={p.id} p={p} showKind />)}</ul></Section>}
+            {overview && counts.vidhi > 0 && <Section text={text} title="Pooja Vidhi" total={counts.vidhi} tabKey="vidhi"><ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">{overview.vidhi.map((v) => <VidhiCardView key={v.id} v={v} />)}</ul></Section>}
+            {overview && counts.devotional > 0 && <Section text={text} title="Aarti & Mantras" total={counts.devotional} tabKey="devotional"><ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">{overview.devotional.map((d) => <DevotionalCardView key={d.id} d={d} />)}</ul></Section>}
+            {overview && counts.posts > 0 && <Section text={text} title="Blog & guides" total={counts.posts} tabKey="posts"><ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">{overview.posts.map((p) => <PostCard key={p.id} p={p} showKind />)}</ul></Section>}
             {products && products.total > 0 && (
               <>
                 {partial && <p className="mb-4 text-sm text-muted" role="status">No exact matches, so these products contain words starting with “{text}”.</p>}

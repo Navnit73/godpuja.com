@@ -7,6 +7,7 @@ import { currentUser } from "@/server/auth/guard";
 import { can } from "@/server/auth/permissions";
 import { ROLE_LABELS, ROLES } from "@/lib/roles";
 import { listUsers } from "@/server/services/users";
+import { templeOptions } from "@/server/services/temples";
 import { listUsersSchema } from "@/lib/validation/users";
 import UsersClient from "./UsersClient";
 
@@ -62,6 +63,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
         canWrite={can(user.role, "users:write")}
         currentUserId={String(user._id)}
         hasFilters={!!(query.q || query.role)}
+        temples={can(user.role, "users:write") ? await templeOptions(user) : []}
       />
 
       {result.pages > 1 && (

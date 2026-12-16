@@ -1,10 +1,11 @@
-import { cacheLife, cacheTag, revalidateTag } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { findSiteSettings } from "../services/settings";
+import { safeRevalidateTag } from "./revalidate";
 
 export async function getSiteSettings() {
   "use cache";
   cacheTag("settings");
-  cacheLife({ stale: 300, revalidate: 300, expire: 86400 });
+  cacheLife("settings");
   return findSiteSettings();
 }
-export const invalidateSettings = () => revalidateTag("settings", { expire: 0 });
+export const invalidateSettings = () => safeRevalidateTag("settings", { expire: 0 });

@@ -2,7 +2,7 @@ export function LogoMark({ className = "h-9 w-9" }: { className?: string }) {
   const petal = "M32 12c6 8 6 20 0 31-6-11-6-23 0-31z";
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-      <rect width="64" height="64" rx="16" fill="var(--color-saffron-600)" />
+      <rect width="64" height="64" rx="16" fill="var(--color-cta)" />
       <g fill="var(--color-sandal-50)">
         <path d={petal} />
         <path d={petal} transform="rotate(-38 32 46)" opacity=".92" />

@@ -8,6 +8,7 @@ import { clearRedirectsFrom, dropRedirectsTo, recordRedirects } from "./redirect
 import type { InventoryInput, ListProductsInput, ProductInput, PublicProductsInput, UpdateProductInput } from "@/lib/validation/catalog";
 import { activeSubtree, categorySnapshot } from "./category-snapshot";
 import { FACETS, FACET_KEYS, MAX_FACET_VALUES, type FacetKey } from "@/lib/facets";
+import { computeFacetTokens, computeStockFlags, escapeRegex, isId } from "../utils";
 
 type Variant = ProductDoc["variants"][number];
 export type AdminProduct = Omit<ProductInput, "variants"> & { id: string; variants: Variant[]; soldCount: number; createdAt: string; updatedAt: string };
@@ -20,8 +21,6 @@ export type ProductListItem = {
 export const VISIBLE_STATUSES: ProductInput["status"][] = ["active", "upcoming"];
 const visible = { $in: VISIBLE_STATUSES };
 
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const isId = (id: string) => mongoose.isValidObjectId(id);
 const plainOptions = (o: unknown) => (o instanceof Map ? Object.fromEntries(o) : ({ ...(o as object) } as Record<string, string>));
 const totalStock = (p: { stock: number; variants?: { stock: number }[] }) => (p.variants?.length ? p.variants.reduce((n, v) => n + v.stock, 0) : p.stock);
 const isLow = (p: { stock: number; lowStockThreshold: number; variants?: { stock: number }[] }) =>
@@ -47,6 +46,7 @@ function writable(i: ProductInput) {
     name: i.name, slug: i.slug, sku: i.sku, shortDescription: i.shortDescription, description: i.description,
     images: i.images.map((x, n) => ({ ...x, order: n })), category: i.category ? new mongoose.Types.ObjectId(i.category) : null, brand: i.brand,
     price: i.price, salePrice: i.salePrice ?? null, effectivePrice: i.salePrice ?? i.price, lowStockThreshold: i.lowStockThreshold,
+    facetTokens: computeFacetTokens(i.attributes),
     status: i.status, isFeatured: i.isFeatured, attributes: i.attributes, shipping: i.shipping, seo: i.seo,
   };
 }
@@ -78,23 +78,40 @@ function adminFilter({ q, status, category, lowStock }: ListProductsInput) {
   const filter: Record<string, unknown> = {};
   if (status) filter.status = status;
   if (category) filter.category = category;
-  if (q) { const rx = new RegExp(escapeRegex(q), "i"); filter.$or = [{ name: rx }, { sku: rx }, { "variants.sku": rx }]; }
+  const and: Record<string, unknown>[] = [];
+  if (q) { const rx = new RegExp(escapeRegex(q), "i"); and.push({ $or: [{ name: rx }, { sku: rx }, { "variants.sku": rx }] }); }
   if (lowStock) {
-    filter.$expr = { $cond: [{ $gt: [{ $size: "$variants" }, 0] }, { $anyElementTrue: { $map: { input: "$variants", as: "v", in: { $lte: ["$$v.stock", "$lowStockThreshold"] } } } }, { $lte: ["$stock", "$lowStockThreshold"] }] };
+    // Indexed fast-path via `isLowStock` with fallback for pre-existing docs created before denormalisation.
+    and.push({
+      $or: [
+        { isLowStock: true },
+        {
+          isLowStock: { $exists: false },
+          $expr: { $cond: [{ $gt: [{ $size: "$variants" }, 0] }, { $anyElementTrue: { $map: { input: "$variants", as: "v", in: { $lte: ["$$v.stock", "$lowStockThreshold"] } } } }, { $lte: ["$stock", "$lowStockThreshold"] }] },
+        },
+      ],
+    });
   }
+  if (and.length) filter.$and = and;
   return filter;
+}
+
+/** Fast total product count for the admin dashboard (no product/category fetch). */
+export async function countAllProducts() {
+  await connectDB();
+  return Product.estimatedDocumentCount();
 }
 
 export async function listProducts(input: ListProductsInput) {
   const { page, limit } = input;
   await connectDB();
   const filter = adminFilter(input);
-  const [rows, total, cats] = await Promise.all([
+  const [rows, total, snap] = await Promise.all([
     Product.find(filter).select("name slug sku status price salePrice stock lowStockThreshold variants category images updatedAt").sort({ updatedAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     Product.countDocuments(filter),
-    Category.find().select("name path").lean(),
+    categorySnapshot(),
   ]);
-  const catName = new Map(cats.map((c) => [String(c._id), c.path]));
+  const catName = snap.catPath;
   const items: ProductListItem[] = rows.map((p) => ({
     id: String(p._id), name: p.name, slug: p.slug, sku: p.sku, status: p.status, price: p.price, salePrice: p.salePrice ?? null,
     stock: totalStock(p), lowStock: isLow(p), category: p.category ? catName.get(String(p.category)) ?? null : null,
@@ -163,7 +180,8 @@ export async function updateProduct(id: string, { baseUpdatedAt, ...input }: Upd
       }
       const stockBySku = new Map((cur.variants ?? []).map((v) => [v.sku, v.stock]));
       const variants = input.variants.map((v) => ({ ...v, stock: stockBySku.get(v.sku) ?? v.stock }));
-      const updated = await Product.findByIdAndUpdate(id, { $set: { ...writable(input), variants } }, { returnDocument: "after", session }).lean();
+      const flags = computeStockFlags({ stock: cur.stock, lowStockThreshold: input.lowStockThreshold, variants });
+      const updated = await Product.findByIdAndUpdate(id, { $set: { ...writable(input), ...flags, variants } }, { returnDocument: "after", session }).lean();
       if (cur.slug !== input.slug) await clearRedirectsFrom([`/product/${input.slug}`], session);
       if (cur.slug !== input.slug) await recordRedirects([{ from: `/product/${cur.slug}`, to: `/product/${input.slug}` }], session);
       out = { product: toAdmin(updated!), previousSlug: cur.slug };
@@ -217,6 +235,8 @@ export async function adjustStock(id: string, input: InventoryInput) {
     throw new ApiError("CONFLICT", "Not enough stock for that change, or it would exceed the maximum");
   }
   const p = await Product.findById(id).select("stock variants lowStockThreshold").lean();
+  const flags = computeStockFlags(p!);
+  await Product.updateOne({ _id: id }, { $set: flags }, { timestamps: false });
   return { slug: cur.slug, stock: totalStock(p!), variants: (p!.variants ?? []).map((v) => ({ sku: v.sku, stock: v.stock })), lowStock: isLow(p!) };
 }
 
@@ -289,10 +309,27 @@ async function baseFilter(q: PublicProductsInput, opts: SearchOpts = {}) {
 /** Filters a shopper can switch on top of the base: availability, minimum rating, and attribute facets. */
 function refinements(q: PublicProductsInput): Record<string, unknown>[] {
   const and: Record<string, unknown>[] = [];
-  // In stock = a product without variants with units, or any variant with units.
-  if (q.stock) and.push({ $or: [{ variants: { $size: 0 }, stock: { $gt: 0 } }, { variants: { $elemMatch: { stock: { $gt: 0 } } } }] });
+  // Indexed fast-path via denormalised `inStock`, falling back cleanly for legacy rows without the field.
+  if (q.stock) {
+    and.push({
+      $or: [
+        { inStock: true },
+        { inStock: { $exists: false }, $or: [{ variants: { $size: 0 }, stock: { $gt: 0 } }, { variants: { $elemMatch: { stock: { $gt: 0 } } } }] },
+      ],
+    });
+  }
   if (q.rating) and.push({ ratingCount: { $gt: 0 }, ratingAvg: { $gte: q.rating } });
-  for (const k of FACET_KEYS) if (q[k]) and.push({ attributes: { $elemMatch: { name: ci(k), value: ci(q[k]!) } } });
+  for (const k of FACET_KEYS) {
+    if (q[k]) {
+      const token = `${k}:${q[k]!.trim().toLowerCase()}`;
+      and.push({
+        $or: [
+          { facetTokens: token },
+          { facetTokens: { $exists: false }, attributes: { $elemMatch: { name: ci(k), value: ci(q[k]!) } } },
+        ],
+      });
+    }
+  }
   return and;
 }
 

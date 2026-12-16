@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { connection } from "next/server";
+import { io } from "next/cache";
 import { Suspense } from "react";
 import PageBand from "@/components/store/PageBand";
 import VidhiCardView from "@/components/store/VidhiCardView";
@@ -24,7 +24,7 @@ const href = (category?: string, page = 1) => {
 };
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
-  await connection();
+  await io();
   const q = await parse(searchParams);
   const label = VIDHI_CATEGORIES.find((c) => c.key === q.category)?.label;
   const title = label ? `${label} guides` : "Pooja Vidhi";
@@ -34,7 +34,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 }
 
 async function Content({ searchParams }: Props) {
-  await connection();
+  await io();
   const q = await parse(searchParams);
   const r = await getPublicVidhiList(q.category, q.page, q.limit);
   const total = Object.values(r.counts).reduce((a, b) => a + (b ?? 0), 0);

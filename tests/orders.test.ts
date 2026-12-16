@@ -9,6 +9,7 @@ import { flushNotifications } from "@/server/services/notifications";
 import { Category } from "@/server/models/Category";
 import { Counter } from "@/server/models/Counter";
 import { Order } from "@/server/models/Order";
+import { Payment } from "@/server/models/Payment";
 import { Product } from "@/server/models/Product";
 import { WebhookEvent } from "@/server/models/WebhookEvent";
 import { createCategory, updateCategory } from "@/server/services/categories";
@@ -165,7 +166,7 @@ describe("pricing, shipping and helpers", () => {
 });
 
 describe("orders (godpuja_test)", () => {
-  const wipe = () => Promise.all([Order.deleteMany({}), Product.deleteMany({}), Category.deleteMany({}), Counter.deleteMany({}), WebhookEvent.deleteMany({})]);
+  const wipe = () => Promise.all([Order.deleteMany({}), Payment.deleteMany({}), Product.deleteMany({}), Category.deleteMany({}), Counter.deleteMany({}), WebhookEvent.deleteMany({})]);
   beforeAll(async () => {
     await connectDB();
     if (mongoose.connection.name !== "godpuja_test") throw new Error(`Refusing to run on ${mongoose.connection.name}`);

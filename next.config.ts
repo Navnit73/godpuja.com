@@ -38,6 +38,21 @@ const CSP = [
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  cacheLife: {
+    catalog: { stale: 120, revalidate: 300, expire: 3600 },
+    listing: { stale: 60, revalidate: 120, expire: 3600 },
+    product: { stale: 60, revalidate: 120, expire: 3600 },
+    editorial: { stale: 60, revalidate: 60, expire: 3600 },
+    chrome: { stale: 60, revalidate: 60, expire: 3600 },
+    settings: { stale: 300, revalidate: 300, expire: 86400 },
+    sitemap: { stale: 300, revalidate: 900, expire: 86400 },
+    miss: { stale: 15, revalidate: 15, expire: 60 },
+  },
+  images: {
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 2592000,
+    remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }],
+  },
   async redirects() {
     // The CMS page "home" is the homepage; keep a single canonical URL.
     return [{ source: "/home", destination: "/", permanent: true }];

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
+import { io } from "next/cache";
 import JsonLd from "@/components/JsonLd";
 import { breadcrumbLd } from "@/lib/jsonld";
 import { env } from "@/server/env";
@@ -23,7 +23,7 @@ const pageNo = (raw: string | string[] | undefined) => {
 };
 
 export async function postsIndexMetadata(kind: Kind, searchParams: Promise<Record<string, string | string[] | undefined>>): Promise<Metadata> {
-  await connection();
+  await io();
   const c = COPY[kind];
   const page = pageNo((await searchParams).page);
   const base = `${env().SITE_URL.replace(/\/$/, "")}${c.path}`;
@@ -36,7 +36,7 @@ export async function postsIndexMetadata(kind: Kind, searchParams: Promise<Recor
 
 /** Public listing for /blog and /guides: newest first, 12 per page. */
 export default async function PostsIndex({ kind, searchParams }: { kind: Kind; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await connection();
+  await io();
   const c = COPY[kind];
   const page = pageNo((await searchParams).page);
   const result = await getPublicPosts(kind, page, PER_PAGE);

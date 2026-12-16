@@ -22,6 +22,11 @@ const PATHS = {
   rupee: "M6 3h12M6 8h12M6 13l8.5 8M6 13h3a5 5 0 0 0 0-10",
   alert: "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
   plus: "M12 5v14M5 12h14",
+  temple: "M12 2 9 6h6zM5 10h14M6 10v10M18 10v10M10 20v-5h4v5M3 21h18M8 6h8l2 4H6z",
+  calendar: "M4 5h16v16H4zM4 10h16M9 3v4M15 3v4",
+  heart: "M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z",
+  pandit: "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1",
+  palette: "M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4a5 5 0 0 0 0-9h-4zM7.5 11.5h.01M10 8h.01M14.5 8h.01",
 } as const;
 
 export type IconName = keyof typeof PATHS;

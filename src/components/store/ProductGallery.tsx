@@ -1,7 +1,6 @@
 "use client";
-/* eslint-disable @next/next/no-img-element -- remote CMS images from any host; Cloudinary ones are resized via lib/image */
 import { useRef, useState } from "react";
-import { responsive, sized } from "@/lib/image";
+import StoreImage from "./StoreImage";
 
 /** Swipeable photo strip (native scroll-snap). Mobile: dots under the photo; md+: thumbnails that scroll the strip. */
 export default function ProductGallery({ images, name }: { images: { url: string; alt: string }[]; name: string }) {
@@ -18,7 +17,7 @@ export default function ProductGallery({ images, name }: { images: { url: string
         className="scrollbar-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent flex snap-x snap-mandatory overflow-x-auto rounded-lg bg-sandal-100">
         {images.map((im, n) => (
           <li key={n} className="w-full shrink-0 snap-center">
-            <img {...responsive(im.url, "(min-width: 768px) 50vw, 100vw", 640)} alt={im.alt || name} fetchPriority={n === 0 ? "high" : undefined} loading={n === 0 ? undefined : "lazy"} referrerPolicy="no-referrer" className="aspect-square w-full object-cover" />
+            <StoreImage src={im.url} alt={im.alt || name} width={640} height={640} sizes="(min-width: 768px) 50vw, 100vw" maxWidth={640} priority={n === 0} className="aspect-square w-full object-cover" />
           </li>
         ))}
       </ul>
@@ -33,7 +32,7 @@ export default function ProductGallery({ images, name }: { images: { url: string
               <li key={n}>
                 <button type="button" aria-label={`Show photo ${n + 1} of ${images.length}`} aria-pressed={n === i} onClick={() => go(n)}
                   className={`block w-full overflow-hidden rounded-md bg-sandal-100 outline-2 -outline-offset-2 transition ${n === i ? "outline outline-primary" : "opacity-70 hover:opacity-100"}`}>
-                  <img src={sized(im.url, 160)} alt="" loading="lazy" referrerPolicy="no-referrer" className="aspect-square w-full object-cover" />
+                  <StoreImage src={im.url} alt="" width={160} height={160} maxWidth={160} className="aspect-square w-full object-cover" />
                 </button>
               </li>
             ))}

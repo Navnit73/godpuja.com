@@ -1,5 +1,6 @@
 import { handle, ok, readJson } from "@/server/api";
 import { requireUser } from "@/server/auth/guard";
+import { invalidateRedirectCache } from "@/server/route-check";
 import { createRedirect, listRedirects } from "@/server/services/redirects";
 import { listRedirectsSchema, redirectInputSchema } from "@/lib/validation/seo";
 
@@ -9,8 +10,10 @@ export const GET = handle(async (req) => {
   return ok(items, { meta });
 });
 
-// Takes effect within ~60 s on each server instance (the proxy caches the table).
+// Immediately clears this instance's redirect table; peer instances refresh within 60 s.
 export const POST = handle(async (req) => {
   await requireUser("seo:write");
-  return ok(await createRedirect(redirectInputSchema.parse(await readJson(req))), { status: 201 });
+  const created = await createRedirect(redirectInputSchema.parse(await readJson(req)));
+  invalidateRedirectCache();
+  return ok(created, { status: 201 });
 });

@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, ApiClientError } from "@/lib/api";
+import { useAuthState } from "@/lib/auth-state";
 import { STARS } from "@/lib/rating";
 import type { MyReview, ReviewState } from "@/server/services/reviews";
 
@@ -15,6 +16,7 @@ type View = { kind: "loading" } | { kind: "out" } | { kind: "ineligible" } | { k
  */
 export default function ReviewForm({ slug }: { slug: string }) {
   const path = usePathname();
+  const auth = useAuthState();
   const [view, setView] = useState<View>({ kind: "loading" });
   const [editing, setEditing] = useState(false);
   const [f, setF] = useState({ rating: 0, title: "", body: "" });
@@ -24,12 +26,15 @@ export default function ReviewForm({ slug }: { slug: string }) {
   const [done, setDone] = useState("");
 
   useEffect(() => {
+    if (auth !== "in") return;
     let live = true;
     api.get<ReviewState>(`/account/reviews/${slug}`)
       .then((s) => { if (!live) return; setView(s.eligible ? { kind: "ready", review: s.review } : { kind: "ineligible" }); if (s.review) setF({ rating: s.review.rating, title: s.review.title, body: s.review.body }); })
       .catch((e) => live && setView(e instanceof ApiClientError && e.status === 401 ? { kind: "out" } : { kind: "ineligible" }));
     return () => { live = false; };
-  }, [slug]);
+  }, [slug, auth]);
+
+  const effectiveView: View = auth === "unknown" ? { kind: "loading" } : auth === "out" ? { kind: "out" } : view;
 
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError(null); setErrs({}); setDone("");
@@ -47,11 +52,11 @@ export default function ReviewForm({ slug }: { slug: string }) {
     catch { setError("Could not delete your review. Try again."); } finally { setBusy(false); }
   }
 
-  if (view.kind === "loading") return null;
-  if (view.kind === "out") return <p className="mt-6 text-sm text-muted"><Link href={`/login?next=${encodeURIComponent(path)}`} className="font-medium text-primary underline">Sign in</Link> to review products you have bought.</p>;
-  if (view.kind === "ineligible") return <p className="mt-6 text-sm text-muted">Only customers who have received this product can review it.</p>;
+  if (effectiveView.kind === "loading") return null;
+  if (effectiveView.kind === "out") return <p className="mt-6 text-sm text-muted"><Link href={`/login?next=${encodeURIComponent(path)}`} className="font-medium text-primary underline">Sign in</Link> to review products you have bought.</p>;
+  if (effectiveView.kind === "ineligible") return <p className="mt-6 text-sm text-muted">Only customers who have received this product can review it.</p>;
 
-  const mine = view.review;
+  const mine = effectiveView.review;
   const STATUS: Record<string, string> = { pending: "Waiting for review by our team. It is not shown yet.", published: "Published.", rejected: "Not published. You can edit it and send it again." };
   return (
     <div className="mt-6 rounded-xl border border-sandal-200 bg-surface p-4 sm:p-5">

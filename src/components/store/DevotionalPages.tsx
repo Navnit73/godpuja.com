@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
+import { io } from "next/cache";
 import JsonLd from "@/components/JsonLd";
 import { articleLd, breadcrumbLd } from "@/lib/jsonld";
 import {
@@ -36,7 +36,7 @@ const href = (base: string, q: { type?: string; deity?: string; language?: strin
 };
 
 export async function indexMetadata(section: Section, searchParams: Promise<Raw>): Promise<Metadata> {
-  await connection();
+  await io();
   const { base, title, intro } = CFG[section];
   const q = parse(await searchParams);
   const filtered = !!(q.type || q.deity || q.language || q.q);
@@ -45,7 +45,7 @@ export async function indexMetadata(section: Section, searchParams: Promise<Raw>
 }
 
 export async function IndexContent({ section, searchParams }: { section: Section; searchParams: Promise<Raw> }) {
-  await connection();
+  await io();
   const { base, title, types, intro } = CFG[section];
   const q = parse(await searchParams);
   const r = await getPublicDevotionalList({ types, type: q.type, deity: q.deity, language: q.language, q: q.q, page: q.page, limit: q.limit });
@@ -109,7 +109,7 @@ async function load(section: Section, params: Promise<{ slug: string }>) {
 }
 
 export async function detailMetadata(section: Section, params: Promise<{ slug: string }>): Promise<Metadata> {
-  await connection();
+  await io();
   const d = await load(section, params);
   if (!d) return { robots: { index: false } };
   const title = d.seo.title || d.title;
@@ -124,7 +124,7 @@ export async function detailMetadata(section: Section, params: Promise<{ slug: s
 }
 
 export async function DetailContent({ section, params }: { section: Section; params: Promise<{ slug: string }> }) {
-  await connection();
+  await io();
   const d = await load(section, params);
   if (!d) notFound();
   const site = env().SITE_URL;

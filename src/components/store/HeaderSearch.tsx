@@ -1,12 +1,12 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- compact 40x40 type-ahead thumbnail; avoids shipping next/image runtime on every page */
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { sized } from "@/lib/image";
 import { formatMoney } from "@/lib/money";
-import { devotionalHref } from "@/lib/validation/devotional";
-import { vidhiHref } from "@/lib/validation/vidhi";
+import { devotionalHref, vidhiHref } from "@/lib/routes";
 import type { Suggestions } from "@/server/services/search";
 import { SearchIcon } from "./Icons";
 
@@ -144,7 +144,7 @@ export default function HeaderSearch({ className = "", id = "header-q", inline =
                       <Link key={r.id} id={optId(i)} role="option" aria-selected={i === active} href={r.href} tabIndex={-1} onClick={() => { remember(term); setOpen(false); }} onMouseEnter={() => setActive(i)}
                         className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${i === active ? "bg-saffron-50 text-primary" : ""} ${r.id === "all" ? "font-medium text-primary" : ""}`}>
                         {r.group === "Products" && (r.image
-                          ? <Image src={r.image} alt="" width={40} height={40} unoptimized className="h-10 w-10 shrink-0 rounded-md object-cover" />
+                          ? <img src={sized(r.image, 80)} alt="" width={40} height={40} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-10 w-10 shrink-0 rounded-md object-cover" />
                           : <span className="h-10 w-10 shrink-0 rounded-md bg-sandal-100" aria-hidden="true" />)}
                         <span className="min-w-0 flex-1"><span className="block truncate font-medium">{r.id === "all" ? r.label : <Highlight text={r.label} q={term} />}</span>
                           {r.meta && <span className="block truncate text-xs text-muted">{r.meta}</span>}</span>

@@ -23,8 +23,8 @@ export class ApiError extends Error {
   }
 }
 
-export const ok = <T>(data: T, init?: { status?: number; meta?: unknown }) =>
-  NextResponse.json({ data, ...(init?.meta ? { meta: init.meta } : {}) }, { status: init?.status ?? 200 });
+export const ok = <T>(data: T, init?: { status?: number; meta?: unknown; headers?: Record<string, string> }) =>
+  NextResponse.json({ data, ...(init?.meta ? { meta: init.meta } : {}) }, { status: init?.status ?? 200, headers: init?.headers });
 
 /** Wrap a route handler: same-origin check on mutations, uniform error envelope. */
 export function handle<C = unknown>(fn: (req: Request, ctx: C) => Promise<Response>) {
@@ -46,7 +46,7 @@ export function handle<C = unknown>(fn: (req: Request, ctx: C) => Promise<Respon
       if (err instanceof ApiError) {
         return NextResponse.json(
           { error: { code: err.code, message: err.message, ...(err.fields ? { fields: err.fields } : {}) } },
-          { status: STATUS[err.code], headers: err.headers },
+          { status: STATUS[err.code], headers: { "Cache-Control": "private, no-store", ...err.headers } },
         );
       }
       console.error("[api] unhandled error", err);
@@ -59,6 +59,10 @@ export function handle<C = unknown>(fn: (req: Request, ctx: C) => Promise<Respon
 }
 
 function assertSameOrigin(req: Request) {
+  const secFetchSite = req.headers.get("sec-fetch-site")?.toLowerCase();
+  if (secFetchSite === "cross-site") {
+    throw new ApiError("FORBIDDEN", "Cross-origin request blocked");
+  }
   const origin = req.headers.get("origin");
   const host = req.headers.get("host");
   if (!origin) return; // non-browser clients; cookies are SameSite=Lax anyway
@@ -68,7 +72,8 @@ function assertSameOrigin(req: Request) {
   } catch {
     // e.g. "Origin: null" -> treated as cross-origin
   }
-  const allowed = req.headers.get("x-forwarded-host") ?? host;
+  const forwarded = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const allowed = forwarded || host;
   if (!originHost || !allowed || originHost !== allowed) {
     throw new ApiError("FORBIDDEN", "Cross-origin request blocked");
   }

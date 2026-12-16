@@ -1,6 +1,7 @@
 import { ApiError, handle, ok, readJson } from "@/server/api";
 import { resolveUser } from "@/server/auth/guard";
 import { SESSION_COOKIE, verifySession } from "@/server/auth/session";
+import { invalidateProductsStock } from "@/server/public/catalog";
 import { clientIp, rateLimitShared } from "@/server/rate-limit";
 import { saveCheckoutAddress } from "@/server/services/account";
 import { placeOrder } from "@/server/services/orders";
@@ -28,7 +29,7 @@ export const POST = handle(async (req) => {
   // The account's own email is the customer's identity (receipts, per-customer coupon limits, order lookup): a signed-in
   // customer cannot place an order under another address.
   const input = user ? { ...parsed, email: user.email } : parsed;
-  const { created, ...order } = await placeOrder(input, key.data, { userId });
+  const { created, ...order } = await placeOrder(input, key.data, { userId, onCreated: (slugs) => invalidateProductsStock(...slugs) });
   if (created && userId && input.saveAddress) {
     await saveCheckoutAddress(userId, { ...input.shippingAddress, phone: input.phone }).catch((e) => console.error("[checkout] could not save address", e));
   }

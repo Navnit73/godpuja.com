@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import mongoose from "mongoose";
 import { ApiError } from "../api";
 import { connectDB } from "../db";
 import { renderMarkdown } from "../markdown";
@@ -15,16 +14,12 @@ import {
 } from "@/lib/validation/devotional";
 import { audioPlayable, audioStatus, publishProblems, type AudioStatus } from "@/lib/devotional-rules";
 import type { PublishInput } from "@/lib/validation/pages";
+import { escapeRegex, isId, isLive, iso, liveFilter } from "../utils";
 
-const isId = (id: string) => mongoose.isValidObjectId(id);
-const iso = (d?: Date | null) => (d ? d.toISOString() : null);
 const newToken = () => crypto.randomBytes(24).toString("base64url");
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export type DevotionalStatus = DevotionalDoc["status"];
-export const isLive = (p: { status: DevotionalStatus; publishAt?: Date | null }, now = new Date()) =>
-  p.status === "published" || (p.status === "scheduled" && !!p.publishAt && p.publishAt <= now);
-const liveFilter = (now: Date) => ({ $or: [{ status: "published" as const }, { status: "scheduled" as const, publishAt: { $lte: now } }] });
+export { isLive };
 
 // ---------- admin ----------
 export type AdminDevotional = Omit<DevotionalInput, "reviewedAt" | "rights"> & {
@@ -258,8 +253,11 @@ export async function findPreviewDevotional(token: string, now = new Date()): Pr
   return v ? toPublic(v, now) : null;
 }
 
-export type PublicListQuery = { types: readonly DevotionalType[]; type?: DevotionalType; deity?: string; language?: DevotionalLanguage; q?: string; page?: number; limit?: number };
-export async function findPublicDevotionalList({ types, type, deity, language, q, page = 1, limit = 12 }: PublicListQuery, now = new Date()) {
+export type PublicListQuery = {
+  types: readonly DevotionalType[]; type?: DevotionalType; deity?: string; language?: DevotionalLanguage; q?: string; page?: number; limit?: number;
+  skipCount?: boolean; skipFacets?: boolean;
+};
+export async function findPublicDevotionalList({ types, type, deity, language, q, page = 1, limit = 12, skipCount = false, skipFacets = false }: PublicListQuery, now = new Date()) {
   await connectDB();
   const base = { ...liveFilter(now), type: { $in: types } };
   const filter: Record<string, unknown> = { ...base };
@@ -269,13 +267,14 @@ export async function findPublicDevotionalList({ types, type, deity, language, q
   if (q) { const rx = new RegExp(escapeRegex(q), "i"); filter.$and = [{ $or: [{ title: rx }, { deity: rx }, { tags: rx }, { summary: rx }] }]; }
   const [rows, total, typeCounts, deities, languages] = await Promise.all([
     Devotional.find(filter).select(CARD_FIELDS).sort({ publishedAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
-    Devotional.countDocuments(filter),
-    Devotional.aggregate<{ _id: DevotionalType; n: number }>([{ $match: base }, { $group: { _id: "$type", n: { $sum: 1 } } }]),
-    Devotional.distinct("deity", base),
-    Devotional.distinct("language", base),
+    skipCount ? Promise.resolve(-1) : Devotional.countDocuments(filter),
+    skipFacets ? Promise.resolve([] as { _id: DevotionalType; n: number }[]) : Devotional.aggregate<{ _id: DevotionalType; n: number }>([{ $match: base }, { $group: { _id: "$type", n: { $sum: 1 } } }]),
+    skipFacets ? Promise.resolve([] as string[]) : Devotional.distinct("deity", base),
+    skipFacets ? Promise.resolve([] as DevotionalLanguage[]) : Devotional.distinct("language", base),
   ]);
+  const count = skipCount ? rows.length : total;
   return {
-    items: rows.map((r) => toCard(r, now)), total, page, limit, pages: Math.max(1, Math.ceil(total / limit)),
+    items: rows.map((r) => toCard(r, now)), total: count, page, limit, pages: Math.max(1, Math.ceil(count / limit)),
     typeCounts: Object.fromEntries(typeCounts.map((c) => [c._id, c.n])) as Partial<Record<DevotionalType, number>>,
     deities: (deities as string[]).filter(Boolean).sort((a, b) => a.localeCompare(b)),
     languages: (languages as DevotionalLanguage[]).filter(Boolean),

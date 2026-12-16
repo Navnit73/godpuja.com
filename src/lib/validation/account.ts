@@ -25,7 +25,8 @@ export const changePasswordSchema = z.object({
   newPassword: passwordSchema,
 });
 
-export const MAX_ADDRESSES = 10;
+import { MAX_ADDRESSES } from "@/lib/routes";
+export { MAX_ADDRESSES };
 export const savedAddressSchema = addressSchema.safeExtend({
   label: z.string().trim().max(40).optional(),
   phone: z.union([z.literal(""), phone]).optional(),

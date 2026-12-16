@@ -20,15 +20,17 @@ const fmt = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "A
 const date = (iso: string | null) => (iso ? fmt.format(new Date(iso)) : "Never");
 
 // One form for create + edit. Password is required on create, optional on edit.
-// Temple assignments are edited with the Temples module (Stage 18); this form leaves them untouched.
+// Temple assignments (templeIds) are kept outside react-hook-form: a checkbox list shown for temple-scoped roles.
 const baseSchema = createUserSchema.omit({ templeIds: true });
 const formSchema = baseSchema.extend({
   password: z.union([z.literal(""), passwordSchema]),
 });
 type FormValues = z.infer<typeof formSchema>;
 
-export default function UsersClient({ users, canWrite, currentUserId, hasFilters }: {
-  users: UserListItem[]; canWrite: boolean; currentUserId: string; hasFilters: boolean;
+type TempleOption = { id: string; name: string };
+
+export default function UsersClient({ users, canWrite, currentUserId, hasFilters, temples }: {
+  users: UserListItem[]; canWrite: boolean; currentUserId: string; hasFilters: boolean; temples: TempleOption[];
 }) {
   const [editing, setEditing] = useState<UserListItem | "new" | null>(null);
 
@@ -75,13 +77,13 @@ export default function UsersClient({ users, canWrite, currentUserId, hasFilters
 
       <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? "Add user" : "Edit user"}>
         {editing && <UserForm key={editing === "new" ? "new" : editing.id} user={editing === "new" ? null : editing}
-          isSelf={editing !== "new" && editing.id === currentUserId} onDone={() => setEditing(null)} />}
+          isSelf={editing !== "new" && editing.id === currentUserId} temples={temples} onDone={() => setEditing(null)} />}
       </Modal>
     </>
   );
 }
 
-function UserForm({ user, isSelf, onDone }: { user: UserListItem | null; isSelf: boolean; onDone: () => void }) {
+function UserForm({ user, isSelf, temples, onDone }: { user: UserListItem | null; isSelf: boolean; temples: TempleOption[]; onDone: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const [formError, setFormError] = useState<string | null>(null);
@@ -91,6 +93,7 @@ function UserForm({ user, isSelf, onDone }: { user: UserListItem | null; isSelf:
   });
   const role = useWatch({ control, name: "role" });
   const [active, setActive] = useState(user?.isActive ?? true);
+  const [templeIds, setTempleIds] = useState<string[]>(user?.templeIds ?? []);
 
   async function onSubmit(v: FormValues) {
     setFormError(null);
@@ -98,12 +101,12 @@ function UserForm({ user, isSelf, onDone }: { user: UserListItem | null; isSelf:
       if (user) {
         await api.patch(`/admin/users/${user.id}`, {
           name: v.name,
-          ...(isSelf ? {} : { role: v.role, isActive: active }),
+          ...(isSelf ? {} : { role: v.role, isActive: active, ...(isTempleScoped(v.role) ? { templeIds } : {}) }),
           ...(v.password ? { password: v.password } : {}),
         });
         toast("User updated");
       } else {
-        await api.post("/admin/users", v);
+        await api.post("/admin/users", { ...v, ...(isTempleScoped(v.role) ? { templeIds } : {}) });
         toast("User created");
       }
       onDone();
@@ -126,10 +129,20 @@ function UserForm({ user, isSelf, onDone }: { user: UserListItem | null; isSelf:
         {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
       </Select>
       {isTempleScoped(role) && (
-        <p className="text-xs text-muted">
-          Temple operators can only see the temples assigned to them.{" "}
-          {user?.templeIds.length ? `Assigned temples: ${user.templeIds.length}.` : "No temples assigned yet."} Temples are assigned from the Temples module once it is available.
-        </p>
+        <fieldset>
+          <legend className="label">Temples this operator manages</legend>
+          <p className="mb-2 text-xs text-muted">They can see and change only these temples, their poojas, slots and bookings.</p>
+          {temples.length === 0 ? <p className="text-sm text-muted">No temples yet. Add one under Temples first.</p> : (
+            <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-border p-2">
+              {temples.map((t) => (
+                <label key={t.id} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" disabled={isSelf} className="h-4 w-4 accent-saffron-600" checked={templeIds.includes(t.id)}
+                    onChange={(e) => setTempleIds(e.target.checked ? [...templeIds, t.id] : templeIds.filter((x) => x !== t.id))} /> {t.name}
+                </label>
+              ))}
+            </div>
+          )}
+        </fieldset>
       )}
       {user && !isSelf && (
         <label className="flex items-center gap-2 text-sm">

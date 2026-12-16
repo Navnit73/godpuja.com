@@ -1,5 +1,4 @@
 "use client";
-/* eslint-disable @next/next/no-img-element -- remote product images */
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiClientError } from "@/lib/api";
@@ -7,9 +6,9 @@ import { cart, MAX_QTY, useCart } from "@/lib/cart";
 import { useCoupon } from "@/lib/coupon-store";
 import CouponBox from "@/components/store/CouponBox";
 import PricingLines from "@/components/store/PricingLines";
+import StoreImage from "@/components/store/StoreImage";
 import { formatMoney } from "@/lib/money";
 import type { CartValidation } from "@/lib/storefront-api";
-import { sized } from "@/lib/image";
 import { CloseIcon } from "@/components/store/Icons";
 
 /** − [n] + control; 44px touch targets on mobile, 40px from sm up. */
@@ -86,7 +85,7 @@ export default function CartClient() {
         <ul aria-label="Items in your cart" className="space-y-3">
           {data.items.map((i) => (
             <li key={`${i.productId}:${i.variantSku}`} className={`panel flex gap-3 p-3 sm:gap-4 ${i.available ? "" : "opacity-70"}`}>
-              {i.image ? <img src={sized(i.image.url, 192)} alt={i.image.alt} loading="lazy" referrerPolicy="no-referrer" className="h-16 w-16 shrink-0 rounded-xl bg-sandal-100 object-cover xs:h-20 xs:w-20 sm:h-24 sm:w-24" /> : <div className="h-16 w-16 shrink-0 rounded-xl bg-sandal-100 xs:h-20 xs:w-20 sm:h-24 sm:w-24" aria-hidden="true" />}
+              {i.image ? <StoreImage src={i.image.url} alt={i.image.alt} width={96} height={96} maxWidth={192} className="h-16 w-16 shrink-0 rounded-xl bg-sandal-100 object-cover xs:h-20 xs:w-20 sm:h-24 sm:w-24" /> : <div className="h-16 w-16 shrink-0 rounded-xl bg-sandal-100 xs:h-20 xs:w-20 sm:h-24 sm:w-24" aria-hidden="true" />}
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">

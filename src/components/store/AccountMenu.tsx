@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { setAuthState } from "@/lib/auth-state";
 import { resetWishlist } from "@/lib/wishlist-store";
 import { ChevronDown, UserIcon } from "./Icons";
 
@@ -41,6 +42,7 @@ export default function AccountMenu({ user }: { user: HeaderUser | null }) {
     setFailed(false);
     try {
       await api.post("/auth/logout");
+      setAuthState("out");
       resetWishlist();
       setOpen(false);
       router.refresh(); // re-render the header (and any account-aware page) as signed out

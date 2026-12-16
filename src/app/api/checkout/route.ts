@@ -5,6 +5,7 @@ import { invalidateProductsStock } from "@/server/public/catalog";
 import { clientIp, rateLimitShared } from "@/server/rate-limit";
 import { saveCheckoutAddress } from "@/server/services/account";
 import { placeOrder } from "@/server/services/orders";
+import { sweepSoon } from "@/server/services/razorpay-payments";
 import { checkoutSchema, idempotencyKeySchema } from "@/lib/validation/orders";
 
 // Guest or signed-in checkout. `Idempotency-Key` makes retries safe: the same key returns the same order and never
@@ -33,5 +34,6 @@ export const POST = handle(async (req) => {
   if (created && userId && input.saveAddress) {
     await saveCheckoutAddress(userId, { ...input.shippingAddress, phone: input.phone }).catch((e) => console.error("[checkout] could not save address", e));
   }
+  sweepSoon(); // release stock held by online orders that were never paid
   return ok(order, { status: created ? 201 : 200 });
 });

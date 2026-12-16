@@ -3,7 +3,7 @@
 Statuses: `NOT_STARTED` · `IN_PROGRESS` · `IMPLEMENTATION_COMPLETE` · `AUDIT_IN_PROGRESS` · `AUDIT_COMPLETE` · `BLOCKED`
 A task is complete only after implementation works **and** audit verification passes.
 
-**Current stage: 23 (Phase 2 code complete; release not signed off — owner decisions on payments/donations, legal text, Lighthouse and same-region benchmark still open)** · Last updated: 2026-12-16 · Payment gateway deferred by owner (COD; bookings are request/pay-at-temple; donations paid to the recipient directly)
+**Current stage: 23 (Phase 2 code complete; release not signed off — owner decisions on payments/donations, legal text, Lighthouse and same-region benchmark still open)** · Last updated: 2026-12-16 · Payments: Razorpay for orders (keys needed in env) + COD; bookings still pay-at-temple; donations paid to the recipient directly
 
 **2026-12-16:** Phase 2 (Stages 18–23) built. `next build` now passes on Next 16.4.6 (the Stage 17 security blocker is gone). Tests: unit/integration `tests/phase2.test.ts` (24) plus browser run `scripts/e2e-phase2.mjs` (40 checks, PRD §21.1 #5–11 and #13) on an isolated `godpuja_e2e` database.
 
@@ -58,7 +58,7 @@ A task is complete only after implementation works **and** audit verification pa
 | 9 | Cart validation, guest checkout (idempotent, transactional stock), order numbers | Complete | Self-verified; independent audit pending | IMPLEMENTATION_COMPLETE |
 | 9 | Order lifecycle (transition table, cancel restores stock once), payment status, notes, refunds (record-only), CSV export | Complete | Self-verified; independent audit pending | IMPLEMENTATION_COMPLETE |
 | 9 | Admin orders UI (list, filters, detail, actions, history) | Complete | Self-verified (browser/axe pending) | IMPLEMENTATION_COMPLETE |
-| 9 | Payment gateway adapter | **BLOCKED — owner has not chosen a gateway.** COD provider + generic signed webhook only (adapter slot documented) | — | BLOCKED |
+| 9 | Payment gateway adapter | Complete 2026-12-16 — **Razorpay** chosen by owner: orders, Checkout popup + server verification (signature and Razorpay record), webhook (captured/failed/refund.processed, idempotent with the browser path), capture of authorised payments, refunds through Razorpay, 30-min hold then auto-cancel with stock/coupon returned (checks Razorpay first), "Pay now" retry, CSP; `tests/razorpay.test.ts` (8) | Self-verified; needs a run with real test keys | IMPLEMENTATION_COMPLETE |
 | 10 | Proxy: real 404s, 301 redirect table, malformed-URL 400 | Complete | Self-verified; independent audit pending | IMPLEMENTATION_COMPLETE |
 | 10 | Metadata everywhere (titles, canonicals, OG/Twitter, noindex rules), JSON-LD (Product, Breadcrumbs, Organization, WebSite) | Complete | Self-verified; rich-results validator not run (needs a public URL) | IMPLEMENTATION_COMPLETE |
 | 10 | sitemap.xml, robots.txt, admin SEO settings + redirects manager, CMS page slug 301s | Complete | Self-verified (browser/axe pending) | IMPLEMENTATION_COMPLETE |

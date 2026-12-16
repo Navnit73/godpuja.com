@@ -7,7 +7,7 @@ import { ADMIN_SETTABLE_STATUSES, ORDER_STATUSES, PAYMENT_STATUSES } from "@/lib
 export const MAX_LINE_QTY = 20;
 export const MAX_CART_LINES = 30;
 /** Payment methods a customer can choose. Add a provider id here when its adapter ships (see server/payments). */
-export const PAYMENT_METHODS = ["cod"] as const;
+export const PAYMENT_METHODS = ["cod", "razorpay"] as const;
 
 const sku = z.string().trim().toUpperCase().min(2).max(40).regex(/^[A-Z0-9][A-Z0-9._-]*$/);
 

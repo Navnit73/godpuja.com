@@ -53,7 +53,7 @@ export function orderPlaced(site: string, to: string, o: OrderSummary & { status
   const h = awaiting ? `Order ${o.orderNumber} is waiting for payment` : `Thank you for your order ${o.orderNumber}`;
   const p = [
     awaiting ? "Your order is not confirmed until the payment succeeds." : "We have received your order and will let you know when it ships.",
-    o.paymentMethod === "cod" ? "Payment: cash on delivery." : `Payment: ${o.paymentMethod}.`,
+    o.paymentMethod === "cod" ? "Payment: cash on delivery." : o.paymentMethod === "razorpay" ? "Payment: online via Razorpay." : `Payment: ${o.paymentMethod}.`,
   ];
   const cta = { label: "View your order", url };
   return { to, subject: `${h} — ${site}`, html: layout(site, h, p, cta, orderTable(o)), text: text(h, p, cta, orderText(o)) };

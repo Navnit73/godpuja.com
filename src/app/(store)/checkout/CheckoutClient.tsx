@@ -11,6 +11,7 @@ import CouponBox from "@/components/store/CouponBox";
 import PricingLines from "@/components/store/PricingLines";
 import type { Address, CheckoutResult } from "@/lib/storefront-api";
 import AddressFields, { TextField as Field, type Country } from "@/components/store/AddressFields";
+import { payOrder } from "@/components/store/razorpay-pay";
 import { useValidatedCart } from "../cart/CartClient";
 
 export type CheckoutAccount = { email: string; phone: string; name: string; addresses: (Address & { id: string; label: string; phone: string; isDefault: boolean })[] };
@@ -18,7 +19,7 @@ const blank = (country: string): Address => ({ name: "", line1: "", line2: "", c
 const currencyName = (code: string) => { try { return new Intl.DisplayNames(["en"], { type: "currency" }).of(code) ?? code; } catch { return code; } };
 const strip = ({ name, line1, line2, city, state, postalCode, country }: Address): Address => ({ name, line1, line2: line2 ?? "", city, state, postalCode, country });
 
-export default function CheckoutClient({ shipTo, billTo, account }: { shipTo: Country[]; billTo: Country[]; account: CheckoutAccount | null }) {
+export default function CheckoutClient({ shipTo, billTo, account, onlinePay }: { shipTo: Country[]; billTo: Country[]; account: CheckoutAccount | null; onlinePay: boolean }) {
   const router = useRouter();
   const home = shipTo[0]?.code ?? "IN";
   // Signed in: start from the account's contact details and default address we can deliver to.
@@ -34,6 +35,7 @@ export default function CheckoutClient({ shipTo, billTo, account }: { shipTo: Co
   const [same, setSame] = useState(true);
   const [bill, setBill] = useState<Address>(() => blank(home));
   const [notes, setNotes] = useState("");
+  const [method, setMethod] = useState<"razorpay" | "cod">(onlinePay ? "razorpay" : "cod");
   const [busy, setBusy] = useState(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [general, setGeneral] = useState<string | null>(null);
@@ -60,7 +62,7 @@ export default function CheckoutClient({ shipTo, billTo, account }: { shipTo: Co
     const body = {
       items: buyable.map((i) => ({ productId: i.productId, variantSku: i.variantSku ?? undefined, qty: i.qty })),
       email, phone, shippingAddress: { ...ship, line2: ship.line2 || undefined }, billingSameAsShipping: same,
-      ...(same ? {} : { billingAddress: { ...bill, line2: bill.line2 || undefined } }), paymentMethod: "cod", notes: notes || undefined,
+      ...(same ? {} : { billingAddress: { ...bill, line2: bill.line2 || undefined } }), paymentMethod: method, notes: notes || undefined,
       ...(account && !savedId && saveAddress ? { saveAddress: true } : {}),
       ...(data!.coupon ? { couponCode: data!.coupon.code } : {}), // only a code the server accepted for this cart
     };
@@ -76,7 +78,10 @@ export default function CheckoutClient({ shipTo, billTo, account }: { shipTo: Co
       const r = json.data as CheckoutResult;
       cart.clear();
       clearCoupon();
-      router.replace(`/order/${r.orderId}/confirmation?token=${encodeURIComponent(r.accessToken)}`);
+      const page = `/order/${r.orderId}/confirmation?token=${encodeURIComponent(r.accessToken)}`;
+      // Online: open Razorpay now. Paid or not, the order page shows the result and offers "Pay now" if needed.
+      if (r.status === "pending_payment" || r.status === "payment_failed") await payOrder(r.orderId, r.accessToken).catch(() => "closed");
+      router.replace(page);
     } catch (e) {
       setGeneral(e instanceof ApiClientError ? (e.fields ? "Please fix the highlighted fields." : e.message) : "We could not reach the server. Please try again — you will not be charged twice.");
       setBusy(false);
@@ -123,8 +128,12 @@ export default function CheckoutClient({ shipTo, billTo, account }: { shipTo: Co
         </fieldset>
 
         <fieldset className="space-y-3"><legend className="mb-2 font-sans text-xl font-semibold">Payment</legend>
-          <label className="flex items-start gap-3 rounded-lg border border-primary p-3 text-sm"><input type="radio" name="pay" defaultChecked readOnly className="mt-1" />
-            <span><span className="font-medium">Cash on delivery</span><br /><span className="text-muted">Pay in cash when your order arrives. Online payment will be available soon.</span></span></label>
+          {onlinePay && (
+            <label className={`flex items-start gap-3 rounded-lg border p-3 text-sm ${method === "razorpay" ? "border-primary" : "border-border"}`}><input type="radio" name="pay" checked={method === "razorpay"} onChange={() => setMethod("razorpay")} className="mt-1" />
+              <span><span className="font-medium">Pay online</span><br /><span className="text-muted">UPI, cards, net banking and wallets, securely through Razorpay. Your order is confirmed once the payment succeeds.</span></span></label>
+          )}
+          <label className={`flex items-start gap-3 rounded-lg border p-3 text-sm ${method === "cod" ? "border-primary" : "border-border"}`}><input type="radio" name="pay" checked={method === "cod"} onChange={() => setMethod("cod")} className="mt-1" />
+            <span><span className="font-medium">Cash on delivery</span><br /><span className="text-muted">Pay in cash when your order arrives.</span></span></label>
         </fieldset>
 
         <div>
@@ -143,7 +152,7 @@ export default function CheckoutClient({ shipTo, billTo, account }: { shipTo: Co
         </div>
         {/* PRD v1.1 §5.4 / §13: state the transaction currency before the customer commits. */}
         <p className="text-xs text-muted">You pay in {currencyName(data.pricing.currency)} ({data.pricing.currency}). {data.pricing.taxName && !data.pricing.taxInclusive ? `${data.pricing.taxName} is added to the total.` : "Prices include all taxes."}</p>
-        <button type="submit" className="btn-primary w-full" disabled={busy}>{busy ? "Placing order…" : "Place order"}</button>
+        <button type="submit" className="btn-primary w-full" disabled={busy}>{busy ? "Placing order…" : method === "razorpay" ? "Place order and pay" : "Place order"}</button>
         <Link href="/cart" className="btn-ghost w-full">Back to cart</Link>
       </aside>
     </form>

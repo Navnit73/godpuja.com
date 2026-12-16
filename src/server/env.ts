@@ -36,6 +36,12 @@ const schema = z.object({
   ADMIN_TIMEZONE: z.string().default("Asia/Kolkata").refine(isTimeZone, "Unknown IANA time zone"),
   // Shared secret for the generic signed payment webhook (HMAC-SHA256 of the raw body). Without it the webhook is disabled.
   PAYMENT_WEBHOOK_SECRET: z.string().optional(),
+  // Razorpay (online payments). Without the key id + secret the "Pay online" option is hidden and checkout is COD only.
+  // Dashboard → Settings → API keys; webhook URL <SITE_URL>/api/payments/razorpay/webhook with the secret below,
+  // events: payment.captured, payment.failed, refund.processed.
+  RAZORPAY_KEY_ID: z.string().trim().regex(/^rzp_(test|live)_[A-Za-z0-9]+$/, "Expected rzp_test_… or rzp_live_…").optional(),
+  RAZORPAY_KEY_SECRET: z.string().trim().min(10).optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().trim().min(8).optional(),
   // Client IP for rate limiting (see server/rate-limit.ts). Either a header your edge overwrites on every request,
   // or the number of trusted proxies that append to X-Forwarded-For (1 = Vercel / a single nginx).
   CLIENT_IP_HEADER: z.string().trim().toLowerCase().regex(/^[a-z0-9-]*$/).optional(), // empty = not set

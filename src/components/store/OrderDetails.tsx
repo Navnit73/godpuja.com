@@ -2,7 +2,7 @@ import { addressLines } from "@/lib/address";
 import { carrierName } from "@/lib/carriers";
 import PricingLines from "./PricingLines";
 import { formatMoney } from "@/lib/money";
-import { ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/order-status";
+import { ORDER_STATUS_LABEL, PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/order-status";
 import type { CustomerOrder } from "@/server/services/orders";
 
 const DATE = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" });
@@ -17,7 +17,7 @@ export default function OrderDetails({ o }: { o: CustomerOrder }) {
         <p><span className="text-muted">Order </span><strong>{o.orderNumber}</strong></p>
         <p><span className="text-muted">Placed </span>{DATE.format(new Date(o.createdAt))}</p>
         <p><span className="text-muted">Status </span><strong>{ORDER_STATUS_LABEL[o.status]}</strong></p>
-        <p><span className="text-muted">Payment </span>{o.payment.method === "cod" ? "Cash on delivery" : o.payment.method} — {PAYMENT_STATUS_LABEL[o.payment.status].toLowerCase()}</p>
+        <p><span className="text-muted">Payment </span>{PAYMENT_METHOD_LABEL[o.payment.method] ?? o.payment.method} — {PAYMENT_STATUS_LABEL[o.payment.status].toLowerCase()}</p>
       </div>
       {awaiting && <p className="alert-error">This order is not confirmed until the payment succeeds.</p>}
       {o.shipments.length > 0 && (

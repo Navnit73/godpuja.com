@@ -5,7 +5,10 @@ Work through this before pointing the real domain at the app. Items marked **Own
 ## Blockers (do not launch without these)
 - [ ] **Upgrade Next.js.** 16.4.3 is flagged as having a known security vulnerability; `next build` refuses to finish and `next dev` prints an upgrade notice. Upgrade, rerun `npm run build`, `npm test`, `npm run e2e:phase1` and the browser audits.
 - [ ] **Owner: publish the legal pages.** Run `npm run seed:legal -- --apply`, have the **Cookie policy** and **Data retention** drafts reviewed (retention periods and contact address are starting values, not legal advice), then publish them. Update the **Privacy policy** with the analytics paragraph the script prints (the demo text says there are no trackers). Link all three in the footer.
-- [ ] **Owner: payment gateway** decision (only cash on delivery works today).
+- [x] Payment gateway: **Razorpay** (built). To go live:
+  - [ ] Set `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` (test keys first, then `rzp_live_…`) and `RAZORPAY_WEBHOOK_SECRET`.
+  - [ ] Razorpay Dashboard → Webhooks: `<SITE_URL>/api/payments/razorpay/webhook`, events `payment.captured`, `payment.failed`, `refund.processed`.
+  - [ ] One real test-mode purchase, one failed payment + retry, one refund from admin; check the order, ledger and emails.
 - [ ] **Owner: rotate the Atlas password, change the seeded admin password**, set a real `AUTH_SECRET` (≥ 32 characters).
 
 ## Environment

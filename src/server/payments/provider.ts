@@ -2,9 +2,10 @@ import crypto from "node:crypto";
 import { ApiError } from "../api";
 import { env } from "../env";
 import type { OrderDoc } from "../models/Order";
+import { razorpay, razorpayEnabled } from "./razorpay";
 
 /**
- * Payment gateway adapter slot. The owner has not chosen a gateway yet, so only `cod` (cash on delivery) exists.
+ * Payment gateway adapters: `cod` (cash on delivery) and `razorpay` (online; only when its keys are configured).
  * To add a gateway: implement this interface in a new file, register it in PROVIDERS below, add its id to
  * PAYMENT_METHODS in lib/validation/orders.ts, and map its webhook payload onto the generic event shape handled in
  * services/payments.ts (or add a provider-specific route that does the same after verifying its own signature).
@@ -28,10 +29,10 @@ const cod: PaymentProvider = {
   createPayment: async () => ({ status: "pending" }),
 };
 
-const PROVIDERS: Record<string, PaymentProvider> = { cod };
+const PROVIDERS: Record<string, PaymentProvider> = { cod, razorpay };
 export function getProvider(method: string): PaymentProvider {
   const p = PROVIDERS[method];
-  if (!p) throw new ApiError("VALIDATION_ERROR", "Unsupported payment method", { paymentMethod: "Choose a payment method" });
+  if (!p || (p.id === "razorpay" && !razorpayEnabled())) throw new ApiError("VALIDATION_ERROR", "Unsupported payment method", { paymentMethod: "Choose a payment method" });
   return p;
 }
 

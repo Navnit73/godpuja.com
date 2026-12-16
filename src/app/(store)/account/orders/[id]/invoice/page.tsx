@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { addressLines } from "@/lib/address";
 import { formatMoney } from "@/lib/money";
-import { invoiceable, PAYMENT_STATUS_LABEL } from "@/lib/order-status";
+import { invoiceable, PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/order-status";
 import { ApiError } from "@/server/api";
 import { requireAccount } from "@/server/auth/guard";
 import { env } from "@/server/env";
@@ -75,7 +75,7 @@ async function Invoice({ params }: { params: PageProps<"/account/orders/[id]/inv
           {o.pricing.tax > 0 && <div className="flex justify-between"><dt>{o.pricing.taxName ?? "Tax"}{o.pricing.taxRateBps ? ` ${o.pricing.taxRateBps / 100}%` : ""}{o.pricing.taxInclusive === false ? " (added)" : " (included in prices)"}</dt><dd>{m(o.pricing.tax)}</dd></div>}
           <div className="flex justify-between border-t border-border pt-2 text-base font-semibold"><dt>Total ({o.currency})</dt><dd>{m(o.pricing.total)}</dd></div>
         </dl>
-        <p className="text-sm text-muted">Payment: {o.payment.method === "cod" ? "Cash on delivery" : o.payment.method} — {PAYMENT_STATUS_LABEL[o.payment.status].toLowerCase()}. {o.pricing.taxInclusive === false && o.pricing.tax > 0 ? "Tax is added to the total." : "Prices include applicable taxes."}</p>
+        <p className="text-sm text-muted">Payment: {PAYMENT_METHOD_LABEL[o.payment.method] ?? o.payment.method} — {PAYMENT_STATUS_LABEL[o.payment.status].toLowerCase()}. {o.pricing.taxInclusive === false && o.pricing.tax > 0 ? "Tax is added to the total." : "Prices include applicable taxes."}</p>
       </article>
     </main>
   );

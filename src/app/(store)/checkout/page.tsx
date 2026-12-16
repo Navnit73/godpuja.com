@@ -6,6 +6,7 @@ import { allCountries, countryName } from "@/lib/address";
 import { currentUser } from "@/server/auth/guard";
 import { getProfile, listAddresses } from "@/server/services/account";
 import { shippingCountries } from "@/server/services/orders";
+import { razorpayEnabled } from "@/server/payments/razorpay";
 import CheckoutClient, { type CheckoutAccount } from "./CheckoutClient";
 
 export const metadata: Metadata = { title: "Checkout", robots: { index: false, follow: false } };
@@ -23,7 +24,7 @@ async function Checkout() {
     const [profile, addresses] = await Promise.all([getProfile(String(user._id)), listAddresses(String(user._id))]);
     account = { email: profile.email, phone: profile.phone, name: profile.name, addresses: addresses.map((a) => ({ ...a, label: a.label ?? "", phone: a.phone ?? "" })) };
   }
-  return <CheckoutClient shipTo={shippingCountries().map((code) => ({ code, name: countryName(code) ?? code }))} billTo={allCountries()} account={account} />;
+  return <CheckoutClient shipTo={shippingCountries().map((code) => ({ code, name: countryName(code) ?? code }))} billTo={allCountries()} account={account} onlinePay={razorpayEnabled()} />;
 }
 
 export default function CheckoutPage() {

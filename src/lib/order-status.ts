@@ -24,5 +24,8 @@ export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
   pending: "Pending", paid: "Paid", failed: "Failed", refunded: "Refunded", partially_refunded: "Partly refunded",
 };
 
+/** Customer-facing names of payment methods (ids stored on orders). */
+export const PAYMENT_METHOD_LABEL: Record<string, string> = { cod: "Cash on delivery", razorpay: "Paid online (Razorpay)" };
+
 /** An invoice exists once an order is confirmed (so not while unpaid or after a plain cancellation). */
 export const invoiceable = (s: OrderStatus) => !["pending_payment", "payment_failed", "cancelled"].includes(s);

@@ -34,7 +34,7 @@ function toAdmin(p: ProductDoc): AdminProduct {
     lowStockThreshold: p.lowStockThreshold ?? 5, status: p.status, isFeatured: !!p.isFeatured,
     attributes: (p.attributes ?? []).map((a) => ({ name: a.name!, value: a.value! })),
     variants: (p.variants ?? []).map((v) => ({ sku: v.sku, options: plainOptions(v.options), price: v.price ?? null, salePrice: v.salePrice ?? null, stock: v.stock })),
-    shipping: { weightGrams: p.shipping?.weightGrams ?? 0, length: p.shipping?.length ?? 0, width: p.shipping?.width ?? 0, height: p.shipping?.height ?? 0, freeShipping: !!p.shipping?.freeShipping },
+    shipping: { weightGrams: p.shipping?.weightGrams ?? 0, length: p.shipping?.length ?? 0, width: p.shipping?.width ?? 0, height: p.shipping?.height ?? 0, freeShipping: !!p.shipping?.freeShipping, restrictedCountries: p.shipping?.restrictedCountries ?? [] },
     seo: { title: p.seo?.title ?? "", description: p.seo?.description ?? "", canonical: p.seo?.canonical ?? "", ogImage: p.seo?.ogImage ?? "", noindex: !!p.seo?.noindex },
     soldCount: p.soldCount ?? 0, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
   };

@@ -38,6 +38,8 @@ const productSchema = new mongoose.Schema(
     shipping: {
       weightGrams: { type: Number, default: 0 }, length: { type: Number, default: 0 },
       width: { type: Number, default: 0 }, height: { type: Number, default: 0 }, freeShipping: { type: Boolean, default: false },
+      // ISO countries this product may not be delivered to (import rules, fragile or restricted items).
+      restrictedCountries: { type: [{ type: String, uppercase: true, trim: true }], default: undefined },
     },
     soldCount: { type: Number, default: 0 },
     // Published reviews only, kept in step with the review collection by reviews.ts (atomic increments).

@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 process.env.PAYMENT_WEBHOOK_SECRET ??= "test-webhook-secret-0123456789";
 
 import { connectDB } from "@/server/db";
+import { assertDeliverable } from "@/server/services/shipping";
 import { flushNotifications } from "@/server/services/notifications";
 import { ApiError } from "@/server/api";
 import { Category } from "@/server/models/Category";
@@ -15,7 +16,7 @@ import { User } from "@/server/models/User";
 import { WebhookEvent } from "@/server/models/WebhookEvent";
 import { createProduct } from "@/server/services/products";
 import {
-  assertShippable, changePayment, changeStatus, exportOrderRows, getAdminOrder, getCustomerOrder, listOrders, paymentDrivenStatus, placeOrder, refundOrder, TRANSITIONS,
+  changePayment, changeStatus, exportOrderRows, getAdminOrder, getCustomerOrder, listOrders, paymentDrivenStatus, placeOrder, refundOrder, TRANSITIONS,
 } from "@/server/services/orders";
 import { applyPaymentEvent } from "@/server/services/payments";
 import { createUser, listUsers, updateUser } from "@/server/services/users";
@@ -264,7 +265,7 @@ describe("Stage 12 with the database (godpuja_test)", () => {
     const err = await fails(place(p.id, { shippingAddress: US }), "VALIDATION_ERROR");
     expect(err.fields).toEqual({ "shippingAddress.country": "We do not deliver to United States yet" });
     expect(await stockOf(p.id)).toBe(5); // rejected before any stock is taken
-    expect(() => assertShippable("IN")).not.toThrow();
+    await expect(assertDeliverable("IN")).resolves.toBeUndefined();
     const r = await place(p.id, { billingSameAsShipping: false, billingAddress: US });
     const o = await getAdminOrder(r.orderId);
     expect(o.billingAddress).toEqual(US);

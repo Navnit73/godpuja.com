@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { allCountries } from "@/lib/address";
 import { requireAccount } from "@/server/auth/guard";
 import { listAddresses } from "@/server/services/account";
-import { shippingCountries } from "@/server/services/orders";
+import { deliverableCountries } from "@/server/services/shipping";
 import AccountShell, { Loading } from "../AccountShell";
 import AddressesClient from "./AddressesClient";
 
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "My addresses", robots: { index: fals
 
 async function Addresses() {
   const user = await requireAccount("/account/addresses");
-  return <AddressesClient initial={await listAddresses(String(user._id))} countries={allCountries()} shipTo={shippingCountries()} />;
+  return <AddressesClient initial={await listAddresses(String(user._id))} countries={allCountries()} shipTo={await deliverableCountries()} />;
 }
 
 export default function AddressesPage() {

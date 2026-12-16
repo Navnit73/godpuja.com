@@ -10,10 +10,11 @@ import { getProvider } from "../payments/provider";
 import { CART_FIELDS, computePricing, finalizePricing, hiddenCategorySet, mergeLines, resolveLines } from "./cart";
 import { applyTerms, checkCoupon, redeemCoupon, releaseCoupon } from "./coupons";
 import { taxTermsFor } from "./tax";
+import { assertDeliverable, shippingTermsFor } from "./shipping";
 import { ledgerFor, recordLedger, type LedgerRow } from "./ledger";
 import { defer } from "./notifications";
 import { sendOrderPlaced, sendOrderRefund, sendOrderStatus, sendReturnDecision } from "./order-notifications";
-import { countryName, normalizeAddress } from "@/lib/address";
+import { normalizeAddress } from "@/lib/address";
 import { trackingLink } from "@/lib/carriers";
 import { BASE_CURRENCY, formatMoney, minorToDecimal } from "@/lib/money";
 import { dayRangeUtc } from "@/lib/time";
@@ -60,13 +61,7 @@ const addr = (a: CheckoutInput["shippingAddress"]): Address => ({ name: a.name, 
 /** Orders from before Stage 12 have no currency field: they were all INR. */
 const currencyOf = (o: Pick<OrderDoc, "currency">) => o.currency ?? "INR";
 
-/** Countries we deliver to (env SHIPPING_COUNTRIES). Billing addresses may be anywhere. */
-export const shippingCountries = () => env().SHIPPING_COUNTRIES;
-export function assertShippable(country: string) {
-  if (shippingCountries().includes(country)) return;
-  const name = countryName(country) ?? country;
-  throw new ApiError("VALIDATION_ERROR", `We do not deliver to ${name} yet.`, { "shippingAddress.country": `We do not deliver to ${name} yet` });
-}
+/** Where we deliver is decided in services/shipping.ts (SHIPPING_COUNTRIES + countries with an active shipping rate). Billing addresses may be anywhere. */
 
 /**
  * Place an order. Everything that must be consistent happens in ONE transaction: re-price from the database,
@@ -75,7 +70,7 @@ export function assertShippable(country: string) {
  * returns the original order without touching stock again.
  */
 export async function placeOrder(input: CheckoutInput, idempotencyKey: string, opts: { userId?: string | null; onCreated?: (slugs: string[]) => void } = {}): Promise<CheckoutResult> {
-  assertShippable(input.shippingAddress.country);
+  await assertDeliverable(input.shippingAddress.country);
   await connectDB();
   const requestHash = hashRequest(input, opts.userId && isId(opts.userId) ? opts.userId : null);
   const prior = await Order.findOne({ idempotencyKey }).lean();
@@ -98,7 +93,7 @@ export async function placeOrder(input: CheckoutInput, idempotencyKey: string, o
 
       const rows = await Product.find({ _id: { $in: [...new Set(merged.map((i) => i.productId))] } }).session(session).select(CART_FIELDS).lean();
       const products = new Map(rows.map((r) => [String(r._id), r as never]));
-      const { lines, issues } = resolveLines(merged, products, hidden);
+      const { lines, issues } = resolveLines(merged, products, hidden, input.shippingAddress.country);
       if (issues.length) {
         const first = issues[0];
         const name = lines.find((l) => l.productId === first.productId && l.variantSku === first.variantSku)?.name ?? "An item";
@@ -114,7 +109,7 @@ export async function placeOrder(input: CheckoutInput, idempotencyKey: string, o
       await syncProductStockFlags(lines.map((l) => l.productId), session);
       purchasedSlugs = [...new Set(lines.map((l) => l.slug).filter(Boolean))];
 
-      const base = computePricing(lines);
+      const base = computePricing(lines, await shippingTermsFor(input.shippingAddress.country, session));
       // Coupon: checked and counted inside this transaction, so two checkouts can never both take the last use, and a
       // failed order (stock, validation) leaves the coupon untouched.
       let coupon: OrderDoc["coupon"];

@@ -86,6 +86,41 @@ try {
   check(await seen(g.getByRole("heading", { name: "Recommended for you" })) && await seen(g.getByText("Ganesh Diya Set")), "a guest who viewed a Ganesh idol is shown related products");
   await page.goto(BASE + "/account", { waitUntil: "networkidle" });
   check(await seen(page.getByText("Aarti and mantras you may like")), "signed-in customer also gets aarti suggestions from favourites");
+  console.log("Advanced search");
+  await g.goto(BASE + "/search?q=rudrabishek", { waitUntil: "networkidle" });
+  check(g.url().includes("q=rudrabhishek") && await seen(g.getByText("Showing results for")), "a typo is corrected (rudrabishek → rudrabhishek)");
+  check(await seen(g.getByRole("link", { name: "Rudrabhishek" })), "temple poojas appear in results");
+  await axe(g, "search results with corrections");
+  await g.goto(BASE + "/search?q=hanuman&in=temples", { waitUntil: "networkidle" });
+  check(await seen(g.getByRole("link", { name: "Sankat Mochan" })), "temples tab finds temples by deity");
+  await g.goto(BASE + "/search?q=ganpati&in=pandits", { waitUntil: "networkidle" });
+  check((await g.getByText("No results in this section.").count()) === 1 || await seen(g.getByText("Pt. Ramesh Sharma")), "Pandits tab renders");
+  await g.goto(BASE + "/search?q=havan&in=pandits", { waitUntil: "networkidle" });
+  check(await seen(g.getByText("Pt. Ramesh Sharma")), "Pandits found by ceremony");
+
+  console.log("Shipping by country");
+  const admin = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const a = await admin.newPage();
+  await a.goto(BASE + "/login", { waitUntil: "networkidle" });
+  await a.getByLabel("Email").fill(seed.users.admin); await a.getByLabel("Password").fill(seed.password);
+  await a.getByRole("button", { name: "Sign in" }).click(); await a.waitForURL((u) => !u.pathname.startsWith("/login"));
+  await a.goto(BASE + "/admin/shipping", { waitUntil: "networkidle" });
+  await a.getByRole("button", { name: "Add shipping rate" }).click();
+  await a.getByLabel("Destination country").selectOption("US");
+  await a.getByLabel("Shipping charge (₹)").fill("1500");
+  await a.getByRole("dialog").getByRole("button", { name: "Add rate" }).click();
+  check(await seen(a.getByRole("cell", { name: "United States" })), "admin adds a shipping rate for the US");
+  await axe(a, "admin shipping rates");
+  await g.evaluate(() => localStorage.setItem("gp_cart_v1", JSON.stringify([])));
+  const diyaId = (await (await g.request.get(BASE + "/api/products/ganesh-diya")).json().catch(() => null))?.data?.id;
+  if (diyaId) {
+    await g.evaluate((id) => localStorage.setItem("gp_cart_v1", JSON.stringify([{ productId: id, variantSku: null, qty: 1 }])), diyaId);
+    await g.goto(BASE + "/checkout", { waitUntil: "networkidle" });
+    await g.getByRole("heading", { name: "Shipping address" }).first().waitFor({ timeout: 10_000 }).catch(() => {});
+    check((await g.locator("option", { hasText: "United States" }).count()) > 0, "checkout offers the newly deliverable country");
+  } else check(false, "found a product to put in the cart");
+  await admin.close();
+
   check(errors.length === 0, `no uncaught page errors${errors.length ? `: ${errors[0].slice(0, 160)}` : ""}`);
   await guest.close(); await ctx.close();
 } finally { await browser.close(); }

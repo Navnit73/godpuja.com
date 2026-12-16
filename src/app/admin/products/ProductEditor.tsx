@@ -22,7 +22,7 @@ type Form = {
   name: string; slug: string; sku: string; shortDescription: string; description: string; images: { url: string; alt: string }[];
   category: string; brand: string; price: string; salePrice: string; stock: string; lowStockThreshold: string; status: ProductInput["status"];
   isFeatured: boolean; attributes: { name: string; value: string }[]; variants: VariantForm[];
-  shipping: { weightGrams: string; length: string; width: string; height: string; freeShipping: boolean }; seo: ProductInput["seo"];
+  shipping: { weightGrams: string; length: string; width: string; height: string; freeShipping: boolean; restricted: string }; seo: ProductInput["seo"];
 };
 
 const num = (v: string) => (v.trim() === "" ? 0 : Number(v));
@@ -31,7 +31,7 @@ const toForm = (p: AdminProduct | null): Form => ({
   category: p?.category ?? "", brand: p?.brand ?? "", price: paiseToRupees(p?.price), salePrice: paiseToRupees(p?.salePrice), stock: String(p?.stock ?? 0),
   lowStockThreshold: String(p?.lowStockThreshold ?? 5), status: p?.status ?? "draft", isFeatured: p?.isFeatured ?? false, attributes: p?.attributes ?? [],
   variants: (p?.variants ?? []).map((v) => ({ sku: v.sku, options: Object.entries(v.options).map(([k, val]) => ({ k, v: val })), price: paiseToRupees(v.price), salePrice: paiseToRupees(v.salePrice), stock: String(v.stock) })),
-  shipping: { weightGrams: String(p?.shipping.weightGrams ?? 0), length: String(p?.shipping.length ?? 0), width: String(p?.shipping.width ?? 0), height: String(p?.shipping.height ?? 0), freeShipping: p?.shipping.freeShipping ?? false },
+  shipping: { weightGrams: String(p?.shipping.weightGrams ?? 0), length: String(p?.shipping.length ?? 0), width: String(p?.shipping.width ?? 0), height: String(p?.shipping.height ?? 0), freeShipping: p?.shipping.freeShipping ?? false, restricted: (p?.shipping.restrictedCountries ?? []).join(", ") },
   seo: p?.seo ?? { ...emptySeo },
 });
 
@@ -42,7 +42,7 @@ function toInput(f: Form): unknown {
     category: f.category || null, brand: f.brand, price: rupeesToPaise(f.price) ?? 0, salePrice: rupeesToPaise(f.salePrice),
     stock: num(f.stock), lowStockThreshold: num(f.lowStockThreshold), status: f.status, isFeatured: f.isFeatured, attributes: f.attributes,
     variants: f.variants.map((v) => ({ sku: v.sku, options: Object.fromEntries(v.options.filter((o) => o.k.trim()).map((o) => [o.k.trim(), o.v])), price: rupeesToPaise(v.price), salePrice: rupeesToPaise(v.salePrice), stock: num(v.stock) })),
-    shipping: { weightGrams: num(f.shipping.weightGrams), length: num(f.shipping.length), width: num(f.shipping.width), height: num(f.shipping.height), freeShipping: f.shipping.freeShipping }, seo: f.seo,
+    shipping: { weightGrams: num(f.shipping.weightGrams), length: num(f.shipping.length), width: num(f.shipping.width), height: num(f.shipping.height), freeShipping: f.shipping.freeShipping, restrictedCountries: f.shipping.restricted.split(/[\s,]+/).map((c) => c.trim().toUpperCase()).filter(Boolean) }, seo: f.seo,
   };
 }
 
@@ -232,6 +232,8 @@ export default function ProductEditor({ product, categories, canWrite }: { produ
           <Input label="Height (cm)" type="number" min={0} value={f.shipping.height} onChange={(ev) => set({ shipping: { ...f.shipping, height: ev.target.value } })} />
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.shipping.freeShipping} onChange={(ev) => set({ shipping: { ...f.shipping, freeShipping: ev.target.checked } })} /> Free shipping</label>
+        <Input label="Cannot ship to (country codes, optional)" value={f.shipping.restricted} placeholder="e.g. US, AU" error={Object.entries(errs).find(([k]) => k.startsWith("shipping.restrictedCountries"))?.[1]}
+          hint="Two-letter codes, comma separated. Customers delivering to these countries are told this item can't be sent there." onChange={(ev) => set({ shipping: { ...f.shipping, restricted: ev.target.value } })} />
       </Card>
 
       <Card title="Search engines">

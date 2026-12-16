@@ -1,5 +1,4 @@
 import { connectDB } from "../db";
-import { env } from "../env";
 import { Product, type ProductDoc } from "../models/Product";
 import { loadCategoryIndex, sortedImages } from "./products";
 import { BASE_CURRENCY } from "@/lib/money";
@@ -7,6 +6,8 @@ import { assemble, computeTax, type Discount, type TaxTerms } from "@/lib/pricin
 import { MAX_LINE_QTY, type CartLineInput, type QuoteInput } from "@/lib/validation/orders";
 import { checkCoupon } from "./coupons";
 import { taxTermsFor } from "./tax";
+import { defaultShipping, shippingTermsFor, type ShippingTerms } from "./shipping";
+import { countryName } from "@/lib/address";
 
 export type CartIssue = { productId: string; variantSku: string | null; code: "unavailable" | "out_of_stock" | "reduced"; message: string };
 export type CartLine = {
@@ -23,7 +24,6 @@ export type CartPricing = {
 export type CartCoupon = { code: string; type: "percent" | "fixed" | "free_shipping"; discount: number };
 export type CartResult = { items: CartLine[]; issues: CartIssue[]; pricing: CartPricing; coupon: CartCoupon | null; couponError: string | null };
 
-export const shippingConfig = () => ({ flat: env().SHIPPING_FLAT_PAISE, freeOver: env().FREE_SHIPPING_OVER_PAISE });
 
 /** Same product + variant twice => one line (quantities add up), so stock is checked and decremented once per SKU. */
 export function mergeLines(items: CartLineInput[]): CartLineInput[] {
@@ -43,13 +43,14 @@ export function unitPriceOf(p: Pick<ProductDoc, "price" | "salePrice">, v?: { pr
   return sale != null && sale < price ? sale : price;
 }
 
-export function computePricing(lines: Pick<CartLine, "lineTotal" | "freeShipping" | "available">[]): CartPricing {
-  const { flat, freeOver } = shippingConfig();
+/** `terms`: the destination's shipping (defaults when no country is known yet). `freeOver: null` = never free by amount. */
+export function computePricing(lines: Pick<CartLine, "lineTotal" | "freeShipping" | "available">[], terms: ShippingTerms = defaultShipping()): CartPricing {
+  const { flat, freeOver } = terms;
   const live = lines.filter((l) => l.available);
   const subtotal = live.reduce((n, l) => n + l.lineTotal, 0);
-  const free = subtotal >= freeOver || live.some((l) => l.freeShipping);
+  const free = (freeOver !== null && subtotal >= freeOver) || live.some((l) => l.freeShipping);
   const shipping = subtotal === 0 || free ? 0 : flat;
-  return { currency: BASE_CURRENCY, subtotal, discount: 0, shipping, tax: 0, taxName: null, taxRateBps: 0, taxInclusive: true, total: subtotal + shipping, freeShippingOver: freeOver, flatShipping: flat };
+  return { currency: BASE_CURRENCY, subtotal, discount: 0, shipping, tax: 0, taxName: null, taxRateBps: 0, taxInclusive: true, total: subtotal + shipping, freeShippingOver: freeOver ?? 0, flatShipping: flat };
 }
 
 /** Apply a coupon's discount and the destination's tax to the base pricing. Pure; the order total is assembled in lib/pricing. */
@@ -60,14 +61,14 @@ export function finalizePricing(base: CartPricing, discount: Discount, tax: TaxT
 }
 
 type LoadedProduct = Pick<ProductDoc, "_id" | "name" | "slug" | "sku" | "images" | "price" | "salePrice" | "stock" | "variants" | "status" | "category" | "shipping">;
-export const CART_FIELDS = "name slug sku images price salePrice stock variants status category shipping.freeShipping";
+export const CART_FIELDS = "name slug sku images price salePrice stock variants status category shipping.freeShipping shipping.restrictedCountries";
 
 /**
  * Pure line resolution. `products` must come from the database (inside the checkout transaction for real orders).
  * A line is `available` only if its product is active, not hidden by an inactive category, the variant exists
  * and there is stock. Quantity is clamped to stock (`reduced`).
  */
-export function resolveLines(items: CartLineInput[], products: Map<string, LoadedProduct>, hidden: Set<string>): { lines: CartLine[]; issues: CartIssue[] } {
+export function resolveLines(items: CartLineInput[], products: Map<string, LoadedProduct>, hidden: Set<string>, country?: string): { lines: CartLine[]; issues: CartIssue[] } {
   const lines: CartLine[] = [];
   const issues: CartIssue[] = [];
   for (const it of mergeLines(items)) {
@@ -82,6 +83,7 @@ export function resolveLines(items: CartLineInput[], products: Map<string, Loade
     const p = products.get(it.productId);
     if (p?.status === "upcoming") { lines.push(dead("This item is coming soon and can't be ordered yet.", "unavailable", p)); continue; }
     if (!p || p.status !== "active" || (p.category && hidden.has(String(p.category)))) { lines.push(dead("This item is no longer available.")); continue; }
+    if (country && p.shipping?.restrictedCountries?.includes(country)) { lines.push(dead(`This item can't be delivered to ${countryName(country) ?? country}.`, "unavailable", p)); continue; }
     const hasVariants = (p.variants ?? []).length > 0;
     const variant = hasVariants ? p.variants.find((v) => v.sku === vs) : null;
     if (hasVariants && !variant) { lines.push(dead("Choose an available option for this item.", "unavailable", p)); continue; }
@@ -112,8 +114,8 @@ export async function validateCart(items: CartLineInput[], opts: Partial<Pick<Qu
   const ids = [...new Set(items.map((i) => i.productId))];
   const [rows, hidden] = await Promise.all([Product.find({ _id: { $in: ids } }).select(CART_FIELDS).lean(), hiddenCategorySet()]);
   const products = new Map(rows.map((r) => [String(r._id), r as unknown as LoadedProduct]));
-  const { lines, issues } = resolveLines(items, products, hidden);
-  const base = computePricing(lines);
+  const { lines, issues } = resolveLines(items, products, hidden, opts.country);
+  const base = computePricing(lines, await shippingTermsFor(opts.country));
   // A bad code never fails the cart: it comes back as a message and the cart is priced without it.
   let coupon: CartCoupon | null = null, couponError: string | null = null, discount: Discount = { goods: 0, shipping: 0, total: 0 };
   if (opts.couponCode) {

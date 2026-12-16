@@ -1,3 +1,4 @@
+import { restrictedCountriesSchema } from "./shipping";
 import { z } from "zod";
 import { seoSchema } from "./pages";
 
@@ -62,6 +63,7 @@ export const productInputSchema = z.object({
   shipping: z.object({
     weightGrams: z.number().int().min(0).max(1_000_000), length: z.number().min(0).max(1000), width: z.number().min(0).max(1000),
     height: z.number().min(0).max(1000), freeShipping: z.boolean(),
+    restrictedCountries: restrictedCountriesSchema.optional(),
   }),
   seo: seoSchema,
 }).superRefine((p, ctx) => {

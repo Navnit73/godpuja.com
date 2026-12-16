@@ -282,10 +282,10 @@ const ci = (v: string) => new RegExp(`^${escapeRegex(v)}$`, "i");
 
 /** Conditions every public listing shares: visible status, category subtree, price range and text search. */
 export type SearchOpts = { partial?: boolean };
-const tokensOf = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((t) => t.length >= 2).slice(0, 5);
+const tokensOf = (s: string) => s.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter((t) => t.length >= 2).slice(0, 5);
 /** Every word typed must start a word in the name, brand or description, or be a prefix of a SKU or an attribute value ("gane" finds "Ganesha"). */
 const partialClauses = (text: string) => tokensOf(text).map((t) => {
-  const word = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegex(t)}`, "iu"), start = new RegExp(`^${escapeRegex(t)}`, "i");
+  const word = new RegExp(`(^|[^\\p{L}\\p{M}\\p{N}])${escapeRegex(t)}`, "iu"), start = new RegExp(`^${escapeRegex(t)}`, "i");
   return { $or: [{ name: word }, { brand: word }, { shortDescription: word }, { sku: start }, { "attributes.value": word }] };
 });
 
@@ -474,7 +474,7 @@ export async function suggestProducts(text: string, limit = 5): Promise<PublicPr
   const rows = await Product.find({ status: visible, ...(hidden.length ? { category: { $nin: hidden } } : {}), $and: clauses })
     .select(CARD_FIELDS).sort({ soldCount: -1, _id: -1 }).limit(limit * 4).lean();
   // Name matches first (then best sellers): "gane" should list Ganesha idols before a kit that only mentions Ganesh in its description.
-  const words = tokensOf(text).map((t) => new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegex(t)}`, "iu"));
+  const words = tokensOf(text).map((t) => new RegExp(`(^|[^\\p{L}\\p{M}\\p{N}])${escapeRegex(t)}`, "iu"));
   const inName = (n: string) => words.every((w) => w.test(n));
   return rows.map((p, i) => ({ p, i, hit: inName(p.name) ? 0 : 1 })).sort((a, b) => a.hit - b.hit || a.i - b.i).slice(0, limit).map(({ p }) => toPublicProduct(p as ProductDoc, catPath));
 }

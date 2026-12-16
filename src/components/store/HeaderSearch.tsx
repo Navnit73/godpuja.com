@@ -71,6 +71,7 @@ export default function HeaderSearch({ className = "", id = "header-q", inline =
     if (term.length < 2) return [];
     const r: Row[] = [];
     for (const p of data?.products ?? []) r.push({ id: `p-${p.id}`, group: "Products", href: `/product/${p.slug}`, label: p.name, image: p.image?.url, meta: `${formatMoney(p.salePrice ?? p.price)}${p.inStock ? "" : " · Out of stock"}` });
+    for (const t of data?.temples ?? []) r.push({ id: `t-${t.href}`, group: "Temples", href: t.href, label: t.name, meta: t.city });
     for (const c of data?.categories ?? []) r.push({ id: `c-${c.path}`, group: "Categories", href: `/shop/${c.path}`, label: c.name, meta: "Category" });
     for (const v of data?.vidhi ?? []) r.push({ id: `v-${v.slug}`, group: "Pooja Vidhi", href: vidhiHref(v.slug), label: v.title, meta: v.categoryLabel });
     for (const d of data?.devotionals ?? []) r.push({ id: `d-${d.slug}`, group: "Aarti & Mantras", href: devotionalHref(d.type, d.slug), label: d.title, meta: `${d.typeLabel}${d.deity ? ` · ${d.deity}` : ""}${d.hasAudio ? " · Audio" : ""}` });

@@ -38,7 +38,10 @@ export type TempleBookingInput = z.infer<typeof templeBookingSchema>;
 export type PanditRequestInput = z.infer<typeof panditRequestSchema>;
 
 export const staffBookingActionSchema = z.object({
-  action: z.enum(["message", "assign", "mark_paid", ...STAFF_ACTION_KEYS]),
+  action: z.enum(["message", "assign", "mark_paid", "online_session", ...STAFF_ACTION_KEYS]),
+  /** online_session: links shown to the customer (https only). */
+  joinUrl: z.union([z.literal(""), z.url({ protocol: /^https$/ }).max(500)]).optional(),
+  recordingUrl: z.union([z.literal(""), z.url({ protocol: /^https$/ }).max(500)]).optional(),
   /** confirm (home / online): the agreed price in minor units. */
   amount: z.number().int().min(0).max(100_000_000_00).nullable().optional(),
   note: text(1000),

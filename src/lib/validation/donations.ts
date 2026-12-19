@@ -35,6 +35,7 @@ export const campaignInputSchema = z.object({
   endsAt: z.union([z.literal(""), z.null(), z.iso.datetime({ offset: true })]).optional().transform((v) => v || null),
   isActive: z.boolean().default(true),
 }).transform((c) => ({ ...c, slug: c.slug || slugify(c.title), presetAmounts: [...new Set(c.presetAmounts)].sort((a, b) => a - b) }))
+  .refine((x) => !!x.slug, { path: ["slug"], message: "Enter a web address using English letters (the name has none)" })
   .refine((c) => !c.startsAt || !c.endsAt || c.endsAt > c.startsAt, { path: ["endsAt"], message: "Must be after the start" });
 export type CampaignInput = z.infer<typeof campaignInputSchema>;
 

@@ -6,7 +6,9 @@ import { formatDateTime } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { currentUser } from "@/server/auth/guard";
 import { can } from "@/server/auth/permissions";
+import { listBookingsAdmin } from "@/server/services/bookings";
 import { listOrders } from "@/server/services/orders";
+import { pendingReviewCount } from "@/server/services/reviews";
 import { countAllProducts, listProducts } from "@/server/services/products";
 import { userStats } from "@/server/services/users";
 import { PaymentBadge, StatusBadge } from "./orders/badges";
@@ -33,12 +35,25 @@ export default async function Dashboard() {
   const canOrders = can(user.role, "orders:read");
   const canProducts = can(user.role, "products:read");
 
-  const [users, orders, productCount, lowStock] = await Promise.all([
+  const canBookings = can(user.role, "bookings:read");
+  const canReviews = can(user.role, "reviews:write");
+  const [users, orders, productCount, lowStock, toPack, returns, bookingsWaiting, reviewsWaiting] = await Promise.all([
     can(user.role, "users:read") ? userStats() : null,
     canOrders ? listOrders({ page: 1, limit: 6 }) : null,
     canProducts ? countAllProducts() : null,
     canProducts ? listProducts({ page: 1, limit: 5, lowStock: "1" }) : null,
+    canOrders ? listOrders({ page: 1, limit: 1, status: "confirmed" }).then((r) => r.total) : null,
+    canOrders ? listOrders({ page: 1, limit: 1, status: "return_requested" }).then((r) => r.total) : null,
+    canBookings ? listBookingsAdmin(user, { status: "pending_confirmation", page: 1 }, 1).then((r) => r.total) : null,
+    canReviews ? pendingReviewCount() : null,
   ]);
+
+  // What staff should act on today; each links to the list already filtered.
+  const todo: { label: string; count: number; href: string; icon: IconName }[] = [];
+  if (toPack !== null) todo.push({ label: "Orders to pack and ship", count: toPack, href: "/admin/orders?status=confirmed", icon: "orders" });
+  if (returns !== null) todo.push({ label: "Return requests", count: returns, href: "/admin/orders?status=return_requested", icon: "orders" });
+  if (bookingsWaiting !== null) todo.push({ label: "Bookings to confirm", count: bookingsWaiting, href: "/admin/bookings?status=pending_confirmation", icon: "calendar" });
+  if (reviewsWaiting !== null) todo.push({ label: "Reviews to approve", count: reviewsWaiting, href: "/admin/reviews?status=pending", icon: "guides" });
 
   const stats: Stat[] = [];
   if (orders) stats.push({ label: "Total orders", value: orders.total.toLocaleString("en-IN"), icon: "orders", tone: "saffron", href: "/admin/orders" });
@@ -75,6 +90,26 @@ export default async function Dashboard() {
           )}
         </div>
       </section>
+
+      {/* To-do */}
+      {todo.length > 0 && (
+        <section aria-labelledby="todo" className="mb-8">
+          <h2 id="todo" className="mb-3 font-sans text-base font-semibold">Needs your attention</h2>
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {todo.map((t) => (
+              <li key={t.href}>
+                <Link href={t.href} className={`card flex items-center gap-3 p-4 transition-colors hover:border-saffron-300 ${t.count ? "" : "opacity-70"}`}>
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${t.count ? TONE.kumkum : TONE.tulsi}`}><Icon name={t.icon} /></span>
+                  <span className="min-w-0">
+                    <span className="block text-2xl font-bold tabular-nums text-kumkum-900">{t.count.toLocaleString("en-IN")}</span>
+                    <span className="block text-sm text-muted">{t.count ? t.label : `${t.label}: all done`}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Stats */}
       {stats.length > 0 && (

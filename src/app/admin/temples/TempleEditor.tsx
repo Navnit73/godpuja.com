@@ -83,7 +83,7 @@ export default function TempleEditor({ temple, canFeature }: { temple: AdminTemp
         <div className="sm:col-span-2"><Input label="Full address" value={f.address} onChange={(e) => set("address", e.target.value)} /></div>
         <Input label="Latitude" inputMode="decimal" value={f.lat} error={errs.lat} onChange={(e) => set("lat", e.target.value)} />
         <Input label="Longitude" inputMode="decimal" value={f.lng} error={errs.lng} onChange={(e) => set("lng", e.target.value)} />
-        <Input label="Time zone (IANA)" value={f.timezone} error={errs.timezone} hint="e.g. Asia/Kolkata, America/New_York. Slot times use this zone." onChange={(e) => set("timezone", e.target.value)} />
+        <Input label="Time zone" value={f.timezone} error={errs.timezone} hint="Booking times are shown in this zone. Write it like Asia/Kolkata or America/New_York." onChange={(e) => set("timezone", e.target.value)} />
       </fieldset>
 
       <fieldset className="card grid gap-4 p-5 sm:grid-cols-2">

@@ -4,6 +4,8 @@ import { assertTempleAccess, templeFilter, type ScopedUser } from "../auth/scope
 import { can } from "../auth/permissions";
 import { connectDB } from "../db";
 import { Booking } from "../models/Booking";
+import { DonationRecipient } from "../models/Donation";
+import { User } from "../models/User";
 import { PUBLIC_TEMPLE, Temple, type TempleDoc } from "../models/Temple";
 import { TempleService, TempleSlot, type TempleServiceDoc } from "../models/TempleService";
 import { dupKey, escapeRegex, isId, iso } from "../utils";
@@ -116,15 +118,27 @@ export async function setTempleControls(user: Staff, id: string, c: TempleContro
       ...(reviewed ? { "verification.reviewedAt": new Date() } : {}),
     },
   }, { returnDocument: "after" }).lean();
-  return toAdmin(res!);
+  if (!res) throw NOT_FOUND();
+  return toAdmin(res);
 }
 
 /** Only a temple that never took a booking can be deleted; otherwise unpublish it. */
 export async function deleteTemple(user: Staff, id: string) {
   const t = await loadFor(user, id, "temples:verify");
-  if (await Booking.exists({ temple: t._id })) throw new ApiError("CONFLICT", "This temple has bookings. Unpublish it instead of deleting.");
-  await Promise.all([TempleSlot.deleteMany({ temple: t._id }), TempleService.deleteMany({ temple: t._id })]);
-  await Temple.deleteOne({ _id: t._id });
+  // One transaction: a booking that reserves a slot meanwhile write-conflicts with the slot delete, so the retry sees it.
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      if (await Booking.exists({ temple: t._id }).session(session)) throw new ApiError("CONFLICT", "This temple has bookings. Unpublish it instead of deleting.");
+      await TempleSlot.deleteMany({ temple: t._id }, { session });
+      await TempleService.deleteMany({ temple: t._id }, { session });
+      await DonationRecipient.updateMany({ temple: t._id }, { $set: { temple: null } }, { session });
+      await User.updateMany({ templeIds: t._id }, { $pull: { templeIds: t._id } }, { session });
+      await Temple.deleteOne({ _id: t._id }, { session });
+    });
+  } finally {
+    await session.endSession();
+  }
   return t;
 }
 

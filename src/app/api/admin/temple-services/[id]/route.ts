@@ -13,8 +13,8 @@ export const PATCH = handle(async (req, ctx: Ctx) => {
   const id = (await ctx.params).id;
   const { service, baseUpdatedAt } = updateTempleServiceSchema.parse(await readJson(req));
   const r = await updateTempleService(user, id, service, baseUpdatedAt);
-  await audit(user, "temple_service.update", { type: "temple_service", id }, ["terms", "schedule", ...(r.conflicts ? [`conflicts:${r.conflicts}`] : [])]);
   invalidatePhase2();
+  await audit(user, "temple_service.update", { type: "temple_service", id }, ["terms", "schedule", ...(r.conflicts ? [`conflicts:${r.conflicts}`] : [])]);
   return ok(r);
 });
 
@@ -22,7 +22,7 @@ export const DELETE = handle(async (_req, ctx: Ctx) => {
   const user = await requireUser("temples:write");
   const id = (await ctx.params).id;
   await deleteTempleService(user, id);
-  await audit(user, "temple_service.delete", { type: "temple_service", id });
   invalidatePhase2();
+  await audit(user, "temple_service.delete", { type: "temple_service", id });
   return ok({ deleted: true });
 });

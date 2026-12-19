@@ -73,6 +73,7 @@ export const templeInputSchema = z.object({
   phone: text(40), email, website: url,
   isFeatured: z.boolean().default(false),
 }).transform((t) => ({ ...t, slug: t.slug || slugify(t.name) }))
+  .refine((x) => !!x.slug, { path: ["slug"], message: "Enter a web address using English letters (the name has none)" })
   .refine((t) => (t.lat === null) === (t.lng === null), { path: ["lng"], message: "Enter both latitude and longitude, or neither" });
 export type TempleInput = z.infer<typeof templeInputSchema>;
 export const updateTempleSchema = z.object({ temple: templeInputSchema, baseUpdatedAt: z.iso.datetime({ offset: true }) });
@@ -122,6 +123,7 @@ export const templeServiceInputSchema = z.object({
   schedule: scheduleSchema.default({ weekly: [], capacity: 1, exceptions: [] }),
   isActive: z.boolean().default(true),
 }).transform((s) => ({ ...s, slug: s.slug || slugify(s.name), inclusions: [...new Set(s.inclusions)], requiredFields: [...new Set(s.requiredFields)] }))
+  .refine((x) => !!x.slug, { path: ["slug"], message: "Enter a web address using English letters (the name has none)" })
   .superRefine((s, ctx) => {
     if ((s.pricingModel === "fixed" || s.pricingModel === "variable") && s.price < 1) ctx.addIssue({ code: "custom", path: ["price"], message: "Enter a price" });
   });

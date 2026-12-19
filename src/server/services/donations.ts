@@ -196,16 +196,28 @@ export async function getMyDonation(userId: string, id: string) {
 }
 
 // ---------- reconciliation ----------
-export async function listDonationsAdmin(q: { status?: DonationStatus; recipient?: string; page: number }, limit = 50) {
-  await connectDB();
+const donationFilter = (q: { status?: DonationStatus; recipient?: string }) => {
   const filter: Record<string, unknown> = {};
   if (q.status) filter.status = q.status;
   if (q.recipient && isId(q.recipient)) filter.recipient = new mongoose.Types.ObjectId(q.recipient);
-  const [rows, total, sums] = await Promise.all([
+  return filter;
+};
+
+/** One page of donations. Totals are separate (donationTotals) so the admin screen can cache them across pages. */
+export async function listDonationsAdmin(q: { status?: DonationStatus; recipient?: string; page: number }, limit = 50) {
+  await connectDB();
+  const filter = donationFilter(q);
+  const [rows, total] = await Promise.all([
     Donation.find(filter).sort({ createdAt: -1 }).skip((q.page - 1) * limit).limit(limit).lean(), Donation.countDocuments(filter),
-    Donation.aggregate<{ _id: { status: string; currency: string }; gross: number; fee: number; net: number; n: number }>([{ $match: filter }, { $group: { _id: { status: "$status", currency: "$currency" }, gross: { $sum: "$amount" }, fee: { $sum: "$fee" }, net: { $sum: "$net" }, n: { $sum: 1 } } }]),
   ]);
-  return { items: rows.map(toView), total, page: q.page, pages: Math.max(1, Math.ceil(total / limit)), totals: sums.map((s) => ({ status: s._id.status as DonationStatus, currency: s._id.currency, gross: s.gross, fee: s.fee, net: s.net, count: s.n })) };
+  return { items: rows.map(toView), total, page: q.page, pages: Math.max(1, Math.ceil(total / limit)) };
+}
+
+/** Exact gross/fee/net per status and currency for a filter. Scans the matching donations; cache it (public/donation-totals). */
+export async function donationTotals(q: { status?: DonationStatus; recipient?: string }) {
+  await connectDB();
+  const sums = await Donation.aggregate<{ _id: { status: string; currency: string }; gross: number; fee: number; net: number; n: number }>([{ $match: donationFilter(q) }, { $group: { _id: { status: "$status", currency: "$currency" }, gross: { $sum: "$amount" }, fee: { $sum: "$fee" }, net: { $sum: "$net" }, n: { $sum: 1 } } }]);
+  return sums.map((s) => ({ status: s._id.status as DonationStatus, currency: s._id.currency, gross: s.gross, fee: s.fee, net: s.net, count: s.n }));
 }
 
 /** Record what the recipient reported. Amounts never change; every move is a history row (PRD §15.1 immutable financial records). */
@@ -237,10 +249,7 @@ const csvCell = (v: unknown) => {
 /** Reconciliation export, separate from order reports (PRD §7). Amounts in major units. */
 export async function donationsCsv(q: { status?: DonationStatus; recipient?: string }) {
   await connectDB();
-  const filter: Record<string, unknown> = {};
-  if (q.status) filter.status = q.status;
-  if (q.recipient && isId(q.recipient)) filter.recipient = new mongoose.Types.ObjectId(q.recipient);
-  const rows = await Donation.find(filter).sort({ createdAt: 1 }).limit(50_000).lean();
+  const rows = await Donation.find(donationFilter(q)).select("reference createdAt recipientName campaignTitle donor currency amount fee net status donorReference receiptNumber receivedAt").sort({ createdAt: 1 }).limit(50_000).lean();
   const head = ["reference", "created_at", "recipient", "campaign", "donor_name", "donor_email", "currency", "gross", "fee", "net", "status", "donor_reference", "receipt_number", "received_at"];
   const lines = rows.map((d) => [d.reference, d.createdAt.toISOString(), d.recipientName, d.campaignTitle, d.donor.name, d.donor.email, d.currency, minorToDecimal(d.amount, d.currency), minorToDecimal(d.fee, d.currency), minorToDecimal(d.net, d.currency), d.status, d.donorReference, d.receiptNumber, iso(d.receivedAt) ?? ""].map(csvCell).join(","));
   return [head.join(","), ...lines].join("\n") + "\n";

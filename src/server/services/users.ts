@@ -52,10 +52,9 @@ const legacyNamesOf = (role: Role) => Object.entries(LEGACY_ROLES).filter(([, r]
 
 export async function userStats() {
   await connectDB();
-  const rows = await User.aggregate<{ _id: Role; n: number }>([{ $group: { _id: "$role", n: { $sum: 1 } } }]);
-  const byRole = Object.fromEntries(rows.map((r) => [r._id, r.n])) as Partial<Record<Role, number>>;
-  const total = rows.reduce((a, r) => a + r.n, 0);
-  return { total, customers: byRole.customer ?? 0, staff: total - (byRole.customer ?? 0) };
+  // Index-only counts instead of grouping every user on each dashboard load.
+  const [total, customers] = await Promise.all([User.estimatedDocumentCount(), User.countDocuments({ role: "customer" })]);
+  return { total, customers, staff: Math.max(0, total - customers) };
 }
 
 export async function getUser(id: string) {

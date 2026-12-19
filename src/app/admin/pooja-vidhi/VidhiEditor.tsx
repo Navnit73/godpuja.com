@@ -1,8 +1,9 @@
 "use client";
 
+import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useFieldArray, useForm, useWatch, type Control, type UseFormSetValue } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import ImagePicker from "@/components/admin/ImagePicker";
@@ -70,12 +71,7 @@ export default function VidhiEditor({ vidhi, canPublish, readOnly = false }: { v
   const reviewedAt = useWatch({ control, name: "reviewedAt" });
   const reg = (name: string) => register(name as never);
 
-  useEffect(() => {
-    if (!isDirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [isDirty]);
+  useUnsavedWarning(isDirty);
 
   const titleReg = register("title", { onChange: (e) => { if (!slugTouched) setValue("slug", slugify(e.target.value), { shouldValidate: false }); } });
   const slugReg = register("slug", { onChange: () => setSlugTouched(true) });

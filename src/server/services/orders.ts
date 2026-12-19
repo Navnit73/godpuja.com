@@ -260,10 +260,14 @@ export function buildOrderFilter(q: Pick<ListOrdersInput, "q" | "status" | "paym
     const or: Record<string, unknown>[] = [
       { orderNumber: { $regex: `^${escapeRegex(t.toUpperCase())}` } }, // anchored: uses the unique index
       { email: { $regex: `^${escapeRegex(t.toLowerCase())}` } }, // anchored: uses {email, createdAt}
-      { "shippingAddress.name": { $regex: escapeRegex(t), $options: "i" } },
     ];
-    const digits = t.replace(/\D/g, "");
-    if (digits.length >= 4) or.push({ phone: { $regex: digits.split("").join("[\\s-]*") } }); // digits only, so nothing to escape; tolerates spaces/dashes in stored numbers
+    // Name/phone can't use an index (one unindexed $or branch makes the whole query scan), so skip them when the
+    // term is clearly an order number or an email.
+    if (!/^GP-/i.test(t) && !t.includes("@")) {
+      or.push({ "shippingAddress.name": { $regex: escapeRegex(t), $options: "i" } });
+      const digits = t.replace(/\D/g, "");
+      if (digits.length >= 4) or.push({ phone: { $regex: digits.split("").join("[\\s-]*") } }); // digits only, so nothing to escape; tolerates spaces/dashes in stored numbers
+    }
     filter.$or = or;
   }
   return filter;
@@ -274,7 +278,7 @@ export async function listOrders(q: ListOrdersInput) {
   const filter = buildOrderFilter(q);
   const [rows, total] = await Promise.all([
     Order.find(filter).select("orderNumber createdAt status payment.status currency pricing.total items.qty shippingAddress.name email").sort({ createdAt: -1, _id: -1 }).skip((q.page - 1) * q.limit).limit(q.limit).lean(),
-    Order.countDocuments(filter),
+    Object.keys(filter).length ? Order.countDocuments(filter) : Order.estimatedDocumentCount(),
   ]);
   const items: OrderListItem[] = rows.map((o) => ({
     id: String(o._id), orderNumber: o.orderNumber, createdAt: o.createdAt.toISOString(), status: o.status, paymentStatus: o.payment.status, currency: currencyOf(o), total: o.pricing.total,

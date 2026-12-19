@@ -21,7 +21,7 @@ import {
 } from "@/server/services/bookings";
 import { createPandit, findPublicPandits } from "@/server/services/pandits";
 import {
-  canMoveDonation, createDonation, donationSplit, donationsCsv, findPublicCampaign, getMyDonation, saveCampaign, saveRecipient, taxNotice, updateDonationStatus,
+  canMoveDonation, createDonation, donationSplit, donationTotals, donationsCsv, findPublicCampaign, getMyDonation, saveCampaign, saveRecipient, taxNotice, updateDonationStatus,
 } from "@/server/services/donations";
 import { nextStatus, staffActionsFor } from "@/lib/booking-status";
 import { slotsForDay, weekdayOf } from "@/lib/slots";
@@ -349,6 +349,8 @@ describe("Phase 2 services", () => {
     expect(got.status).toBe("received");
     await fails(updateDonationStatus(admin, d.id, { status: "received", receiptNumber: "", note: "", baseUpdatedAt: got.updatedAt }), "CONFLICT");
     expect((await findPublicCampaign("annadanam"))?.raised).toBe(100_000);
+    expect(await donationTotals({})).toEqual([{ status: "received", currency: c.currency, gross: 100_000, fee: 2000, net: 98_000, count: 1 }]);
+    expect(await donationTotals({ status: "pledged" })).toEqual([]);
     const csv = await donationsCsv({});
     expect(csv).toContain(`${d.reference},`);
     expect(csv).toContain("1000.00,20.00,980.00,received,UTR123,R-77");

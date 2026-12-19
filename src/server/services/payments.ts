@@ -54,6 +54,8 @@ export async function applyPaymentEvent(ev: WebhookEventInput): Promise<{ duplic
           { $set: { "payment.status": "paid", "payment.paidAt": at, ...(ev.providerPaymentId ? { "payment.providerPaymentId": ev.providerPaymentId } : {}) }, $push: { history: { $each: [hist("Payment received"), ...(DEAD.includes(order.status) ? [hist(`Payment received after the order was ${order.status}. The customer is owed a refund: review and refund this order.`)] : [])] } } },
           { session },
         );
+        // Already marked paid by staff: still keep the provider's payment id, or later refunds can't go back through the provider.
+        if (!res.modifiedCount && ev.providerPaymentId) await Order.updateOne({ _id: order._id, "payment.providerPaymentId": { $in: [null, ""] } }, { $set: { "payment.providerPaymentId": ev.providerPaymentId } }, { session });
         if (res.modifiedCount) {
           await recordLedger({
             kind: "order", refId: order._id, refNumber: order.orderNumber, type: "charge", provider: order.payment.provider, method: order.payment.method,

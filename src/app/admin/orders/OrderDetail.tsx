@@ -86,9 +86,9 @@ export default function OrderDetail({ initial, canWrite, canRefund }: { initial:
         <div><p className="text-xs text-muted">Total</p><p className="text-sm font-semibold">{formatMoney(o.pricing.total)}</p></div>
         {canWrite && o.allowedNext.length > 0 && (
           <div className="ml-auto flex flex-wrap gap-2" role="group" aria-label="Change order status">
-            {o.allowedNext.map((s) => s === "cancelled" || (o.status === "return_requested" && s === "delivered")
+            {o.allowedNext.map((s, i) => s === "cancelled" || (o.status === "return_requested" && s === "delivered")
               ? <Button key={s} variant="danger" onClick={() => setConfirm(s)} disabled={!!busy}>{actionLabel(o.status, s)}</Button>
-              : <Button key={s} onClick={() => setStatus(s)} loading={busy === "status"} disabled={!!busy}>{actionLabel(o.status, s)}</Button>)}
+              : <Button key={s} variant={i === 0 ? "primary" : "outline"} onClick={() => setStatus(s)} loading={busy === "status"} disabled={!!busy}>{actionLabel(o.status, s)}</Button>)}
           </div>
         )}
       </div>
@@ -166,7 +166,7 @@ export default function OrderDetail({ initial, canWrite, canRefund }: { initial:
                       <span className="font-medium">{CARRIERS.find((c) => c.id === s.carrier)?.name ?? s.carrier}</span> · {s.link ? <a href={s.link} target="_blank" rel="noopener noreferrer" className="break-all text-primary underline">{s.trackingNumber}<span className="sr-only"> (opens in a new tab)</span></a> : <span className="break-all">{s.trackingNumber}</span>}
                       <span className="block text-xs text-muted">{s.by} · {formatDateTime(s.shippedAt)}</span>
                     </span>
-                    {canWrite && <Button size="sm" variant="ghost" onClick={() => removeShipment(s.id)} disabled={!!busy} aria-label={`Remove tracking ${s.trackingNumber}`}>Remove</Button>}
+                    {canWrite && <Button size="sm" variant="ghost" onClick={() => window.confirm(`Remove tracking ${s.trackingNumber}?`) && removeShipment(s.id)} disabled={!!busy} aria-label={`Remove tracking ${s.trackingNumber}`}>Remove</Button>}
                   </li>
                 ))}
               </ul>
@@ -190,8 +190,8 @@ export default function OrderDetail({ initial, canWrite, canRefund }: { initial:
             {o.payment.providerPaymentId && <p className="break-all text-xs text-muted">Reference: {o.payment.providerPaymentId}</p>}
             {(canMarkPaid || canMarkFailed) && (
               <div className="flex flex-wrap gap-2">
-                {canMarkPaid && <Button size="sm" onClick={() => setPayment("paid")} loading={busy === "payment"} disabled={!!busy}>Mark as paid</Button>}
-                {canMarkFailed && <Button size="sm" variant="outline" onClick={() => setPayment("failed")} disabled={!!busy}>Mark as failed</Button>}
+                {canMarkPaid && <Button size="sm" onClick={() => window.confirm(`Mark ${o.orderNumber} as paid? This adds a permanent entry to the payment records.`) && setPayment("paid")} loading={busy === "payment"} disabled={!!busy}>Mark as paid</Button>}
+                {canMarkFailed && <Button size="sm" variant="outline" onClick={() => window.confirm(`Mark the payment for ${o.orderNumber} as failed?`) && setPayment("failed")} disabled={!!busy}>Mark as failed</Button>}
               </div>
             )}
             {canRefund && o.refundable > 0 && (

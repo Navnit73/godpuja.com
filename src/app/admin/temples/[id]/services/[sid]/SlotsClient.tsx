@@ -5,6 +5,7 @@ import { useState } from "react";
 import Button from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { api, ApiClientError } from "@/lib/api";
+import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
 import type { AdminSlot } from "@/server/services/temple-services";
 
 /** One slot row: capacity (never below booked places) and closed. Saved per slot; marked as a manual override. */
@@ -16,6 +17,7 @@ export default function SlotRow({ slot, canWrite }: { slot: AdminSlot; canWrite:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dirty = cap !== String(slot.capacity) || blocked !== slot.blocked;
+  useUnsavedWarning(dirty); // rows save one by one; don't lose an unsaved row on "Next 14 days"
   async function save() {
     setBusy(true); setError(null);
     try { await api.patch(`/admin/temple-slots/${slot.id}`, { capacity: /^\d+$/.test(cap) ? Number(cap) : -1, blocked }); toast(`${slot.day} ${slot.time} saved`); router.refresh(); }

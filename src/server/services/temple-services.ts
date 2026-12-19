@@ -59,7 +59,11 @@ export async function createTempleService(user: ScopedUser, templeId: string, in
  * scheduled is closed to new bookings but kept. `conflicts` counts such slots so the editor can warn.
  */
 export async function updateTempleService(user: ScopedUser, id: string, input: TempleServiceInput, baseUpdatedAt: string) {
-  await serviceFor(user, id, "temples:write");
+  const cur = await serviceFor(user, id, "temples:write");
+  // Same rule as temples: the public URL is fixed while the temple is published (old links and search results would break).
+  if (input.slug !== cur.slug && await Temple.exists({ _id: cur.temple, status: "published" })) {
+    throw new ApiError("VALIDATION_ERROR", "Unpublish the temple before changing this pooja's web address.", { slug: "Fixed while the temple is published" });
+  }
   let res: TempleServiceDoc | null;
   try {
     res = await TempleService.findOneAndUpdate({ _id: id, updatedAt: new Date(baseUpdatedAt) }, { $set: input }, { returnDocument: "after" }).lean();
@@ -93,9 +97,17 @@ export async function resyncSlots(s: TempleServiceDoc, now = new Date()): Promis
 /** A service that has bookings is switched off instead of deleted (bookings keep pointing at it). */
 export async function deleteTempleService(user: ScopedUser, id: string) {
   const s = await serviceFor(user, id, "temples:write");
-  if (await Booking.exists({ service: s._id })) throw new ApiError("CONFLICT", "This service has bookings. Switch it off instead of deleting.");
-  await TempleSlot.deleteMany({ service: s._id });
-  await TempleService.deleteOne({ _id: s._id });
+  // One transaction: a booking that reserves a slot meanwhile write-conflicts with the slot delete, so the retry sees it.
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      if (await Booking.exists({ service: s._id }).session(session)) throw new ApiError("CONFLICT", "This service has bookings. Switch it off instead of deleting.");
+      await TempleSlot.deleteMany({ service: s._id }, { session });
+      await TempleService.deleteOne({ _id: s._id }, { session });
+    });
+  } finally {
+    await session.endSession();
+  }
   return s;
 }
 
@@ -154,7 +166,7 @@ export async function listSlotsAdmin(user: ScopedUser, serviceId: string, from: 
   if (!t) throw new ApiError("NOT_FOUND", "Temple not found");
   const dayList: string[] = [from ?? localDay(new Date(), t.timezone)];
   while (dayList.length < days) dayList.push(nextDay(dayList[dayList.length - 1]));
-  for (const d of dayList) await ensureSlots(s, t.timezone, d);
+  await Promise.all(dayList.map((d) => ensureSlots(s, t.timezone, d)));
   const rows = await TempleSlot.find({ service: s._id, localDay: { $in: dayList } }).sort({ startsAt: 1 }).lean();
   return { service: toAdmin(s), temple: { id: String(s.temple), name: t.name, timezone: t.timezone }, days: dayList, slots: rows.map(toAdminSlot) };
 }

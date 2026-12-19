@@ -133,7 +133,7 @@ describe("catalog (godpuja_test)", () => {
     await fails(deleteCategory(a.id), "CONFLICT");
     await createProduct(prod({ category: b.id }));
     await fails(deleteCategory(b.id), "CONFLICT");
-    expect((await listCategories()).find((c) => c.id === b.id)?.productCount).toBe(1);
+    expect((await listCategories({ counts: true })).find((c) => c.id === b.id)?.productCount).toBe(1);
   });
 
   it("public tree hides inactive categories with their subtree", async () => {

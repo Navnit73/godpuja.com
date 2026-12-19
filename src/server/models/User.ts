@@ -50,6 +50,8 @@ const userSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+userSchema.index({ createdAt: -1, _id: -1 });
+userSchema.index({ role: 1, createdAt: -1, _id: -1 });
 userSchema.index({ googleSub: 1 }, { unique: true, partialFilterExpression: { googleSub: { $type: "string" } } });
 
 export type UserDoc = Omit<InferSchemaType<typeof userSchema>, "role"> & { _id: mongoose.Types.ObjectId; role: Role | keyof typeof LEGACY_ROLES };

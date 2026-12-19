@@ -128,6 +128,8 @@ export async function refundThroughRazorpay(orderId: string, amount: number | un
   const o = await Order.findById(orderId).select("pricing refundedTotal payment").lean();
   if (!o) throw new ApiError("NOT_FOUND", "Order not found");
   if (!o.payment.providerPaymentId) throw new ApiError("CONFLICT", "This order has no Razorpay payment to refund.");
+  // Same precondition applyRefund enforces, checked BEFORE money moves.
+  if (!["paid", "partially_refunded"].includes(o.payment.status)) throw new ApiError("CONFLICT", "Only paid orders can be refunded.");
   const remaining = o.pricing.total - (o.refundedTotal ?? 0);
   const amt = amount ?? remaining;
   if (amt < 1 || amt > remaining) throw new ApiError("VALIDATION_ERROR", "More than the refundable amount", { amount: "More than the refundable amount" });
@@ -139,6 +141,10 @@ export async function refundThroughRazorpay(orderId: string, amount: number | un
       await WebhookEvent.create([{ provider: "generic", eventId: `razorpay:${r.id}`, type: "payment.refunded", order: o._id }], { session });
       refunded = await applyRefund(orderId, amt, `${reason} (Razorpay ${r.id})`, actor, session);
     });
+  } catch (e) {
+    // The money already went back through Razorpay; its refund webhook records it (no marker was stored). Never say "failed".
+    console.error(`[payments] Razorpay refund ${r.id} for order ${orderId} sent but not recorded yet`, e);
+    throw new ApiError("CONFLICT", `The refund was sent through Razorpay (${r.id}) but could not be recorded yet. It will appear here when Razorpay confirms it. Do not refund again.`);
   } finally {
     await session.endSession();
   }

@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- admin thumbnails of remote images */
-import { useEffect, useRef, useState } from "react";
+import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ImagePicker from "@/components/admin/ImagePicker";
@@ -68,12 +69,7 @@ export default function ProductEditor({ product, categories, canWrite }: { produ
   const isNew = !product;
   const hasVariants = f.variants.length > 0;
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   const set = (patch: Partial<Form>) => { setF((s) => ({ ...s, ...patch })); setDirty(true); edits.current++; };
   const setVariant = (i: number, patch: Partial<VariantForm>) => set({ variants: f.variants.map((v, n) => (n === i ? { ...v, ...patch } : v)) });

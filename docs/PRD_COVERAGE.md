@@ -20,12 +20,12 @@
 | 7 | Donations | ✅ | Donor pays the verified recipient directly (assumed decision 12; owner to confirm) |
 | 8 | Pooja Vidhi module | ✅ | Reviewer + date required to publish |
 | 9 | Aarti & Mantras: lyrics, meaning, language, browse/search, player, rights expiry, favourites, playlists, sharing | ✅ | No licensed audio yet |
-| 10 | Book a Pandit (home, venue, online) | ✅ | Request-and-confirm; Pandit ratings not built |
+| 10 | Book a Pandit (home, venue, online) | ✅ | Request-and-confirm; availability (hours, away dates, clash check) and moderated ratings (Stage 27) |
 | 11 | Customer accounts | ✅ | |
 | 12 | Admin: products, orders, content, media, SEO, users/roles, temples, bookings, Pandits, donations | ✅ | Assign temples to operators via `User.templeIds` |
 | 13 | Multi-currency, localisation | ❌ | Deferred by owner; data is global-ready |
 | 13 | Destination-dependent shipping and product restrictions | ✅ | Per-country rates in `/admin/shipping`; "Cannot ship to" per product |
-| 20 | Phase 3: advanced search, playlists, personalisation | ✅ | Hindi UI, automated Pandit availability, online-pooja enhancements not built |
+| 20 | Phase 3: advanced search, playlists, personalisation | ✅ | Pandit availability + online-session links done (Stage 27); Hindi UI not built (owner: out of scope for now) |
 | 16 | GA4 / Search Console | ✅ | Consent-gated; needs IDs in `/admin/seo` |
 | 16 | Email (Resend), Google sign-in, Cloudinary | 🟡 | Built; need real credentials |
 | 19 | Security, privacy pages, accessibility | ✅ / 🟡 | Self-verified; independent audit pending |

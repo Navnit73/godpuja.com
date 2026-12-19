@@ -12,6 +12,7 @@ import { dupKey, escapeRegex, isId, iso } from "../utils";
 import { defer } from "./notifications";
 import { notifyBookingCreated, notifyBookingUpdate } from "./booking-notifications";
 import { nextNumber } from "./sequence";
+import { panditProblem, panditProblems } from "./pandits";
 import { recordLedger } from "./ledger";
 import { BOOKING_PAY_HOLD_MS, markEventOnce, payProblem, refundBookingOnRazorpay } from "./booking-payments";
 import { razorpayEnabled } from "../payments/razorpay";
@@ -142,6 +143,8 @@ export async function createPanditRequest(user: Customer, input: PanditRequestIn
   if (input.panditId) {
     const p = await Pandit.findOne({ _id: input.panditId, ...PUBLIC_PANDIT }).select("name").lean();
     if (!p) throw new ApiError("VALIDATION_ERROR", "That Pandit is not available", { panditId: "Not available" });
+    const why = await panditProblem(p._id, startsAt, 60);
+    if (why) throw new ApiError("VALIDATION_ERROR", `${p.name} is not available then: ${why}. Choose another time, or leave the Pandit choice to us.`, { panditId: "Not available at that time" });
     preferred = `Preferred Pandit: ${p.name}`;
   }
   const reference = await nextNumber("BK", "booking", now);
@@ -173,22 +176,25 @@ export async function createPanditRequest(user: Customer, input: PanditRequestIn
 // ---------- views ----------
 export type BookingView = {
   id: string; reference: string; type: BookingDoc["type"]; status: BookingStatus; statusLabel: string; templeName: string; serviceName: string; category: string;
-  templeId: string | null; serviceId: string | null; providerName: string; startsAt: string; timezone: string; durationMinutes: number;
+  templeId: string | null; serviceId: string | null; providerId: string | null; providerName: string; startsAt: string; timezone: string; durationMinutes: number;
   pricingModel: string; amount: number | null; currency: string; payment: { status: BookingPaymentStatus; paidAt: string | null; refundedAt: string | null; method: string; payBy: string | null };
   message: string; contact: { name: string; email: string; phone: string }; createdAt: string; updatedAt: string;
+  review: { rating: number; comment: string; status: "pending" | "published" | "rejected" } | null;
   history: { from: BookingStatus | null; to: BookingStatus; action: string; note: string; by: string; at: string }[];
 };
 const toView = (b: BookingDoc): BookingView => ({
   id: String(b._id), reference: b.reference, type: b.type, status: b.status, statusLabel: BOOKING_STATUS_LABEL[b.status], templeName: b.templeName, serviceName: b.serviceName,
-  category: b.category, templeId: b.temple ? String(b.temple) : null, serviceId: b.service ? String(b.service) : null, providerName: b.providerName,
+  category: b.category, templeId: b.temple ? String(b.temple) : null, serviceId: b.service ? String(b.service) : null, providerId: b.provider ? String(b.provider) : null, providerName: b.providerName,
   startsAt: b.startsAt.toISOString(), timezone: b.timezone, durationMinutes: b.durationMinutes, pricingModel: b.pricingModel, amount: b.amount ?? null, currency: b.currency,
   payment: { status: b.payment.status, paidAt: iso(b.payment.paidAt), refundedAt: iso(b.payment.refundedAt), method: b.payment.method ?? "", payBy: iso(b.payment.payBy) }, message: b.message, contact: b.contact,
+  review: b.review ? { rating: b.review.rating, comment: b.review.comment, status: b.review.status } : null,
   createdAt: b.createdAt.toISOString(), updatedAt: b.updatedAt.toISOString(),
   history: b.history.map((h) => ({ from: h.from, to: h.to, action: h.action, note: h.note, by: h.by.name, at: h.at.toISOString() })),
 });
 export type BookingDetailsView = Omit<BookingDetailsDoc, "_id" | "booking" | "venue"> & { venue: string[] | null };
 const detailsView = (d: BookingDetailsDoc | null): BookingDetailsView | null => d && ({
   devotees: d.devotees, sankalpa: d.sankalpa, attendees: d.attendees ?? null, instructions: d.instructions, language: d.language, meeting: d.meeting,
+  joinUrl: d.joinUrl ?? "", recordingUrl: d.recordingUrl ?? "", sessionNote: d.sessionNote ?? "",
   venue: d.venue ? addressLines(d.venue as Address) : null,
 });
 
@@ -280,12 +286,19 @@ export async function applyStaffAction(user: Staff, id: string, a: StaffBookingA
   const cur = await Booking.findById(id).lean();
   if (!cur) throw NOT_FOUND();
   assertBookingAccess(user, cur, "bookings:write");
+  // Fail on a stale page BEFORE any money moves (a Razorpay refund below can't be undone if the final compare-and-set loses).
+  if (cur.updatedAt.getTime() !== new Date(a.baseUpdatedAt).getTime()) throw new ApiError("CONFLICT", "This booking was changed by someone else. Reload and try again.");
   const now = new Date();
   const paid = cur.payment.status === "paid";
   const set: Record<string, unknown> = {};
   let to: BookingStatus = cur.status;
   let releaseSlot = false;
   let newSlot: string | null = null;
+  let session_: Record<string, string> | null = null;
+  const free = async (pid: unknown, at: Date) => {
+    const why = await panditProblem(pid as mongoose.Types.ObjectId, at, cur.durationMinutes || 60, cur._id);
+    if (why) throw new ApiError("CONFLICT", `${cur.providerName || "This Pandit"} is not available then: ${why}.`, { providerId: why });
+  };
 
   switch (a.action) {
     case "message":
@@ -297,9 +310,17 @@ export async function applyStaffAction(user: Staff, id: string, a: StaffBookingA
       if (!isActiveBooking(cur.status)) throw new ApiError("CONFLICT", "This booking is closed");
       const p = a.providerId ? await Pandit.findOne({ _id: a.providerId, ...PUBLIC_PANDIT }).select("name").lean() : null;
       if (!p) throw new ApiError("VALIDATION_ERROR", "Choose a verified, active Pandit", { providerId: "Choose a Pandit" });
+      const why = await panditProblem(p._id, cur.startsAt, cur.durationMinutes || 60, cur._id);
+      if (why) throw new ApiError("CONFLICT", `${p.name} is not available then: ${why}.`, { providerId: why });
       set.provider = p._id; set.providerName = p.name;
       break;
     }
+    case "online_session":
+      if (cur.type !== "online") throw new ApiError("VALIDATION_ERROR", "Session links are for online bookings");
+      if (!isActiveBooking(cur.status) && cur.status !== "completed") throw new ApiError("CONFLICT", "This booking is closed, so session links can't be added.");
+      if (!a.joinUrl && !a.recordingUrl) throw new ApiError("VALIDATION_ERROR", "Add the joining link or the recording link", { joinUrl: "Required" });
+      session_ = { joinUrl: a.joinUrl ?? "", recordingUrl: a.recordingUrl ?? "", sessionNote: a.note };
+      break;
     case "mark_paid":
       if (!can(user.role, "bookings:refund")) throw new ApiError("FORBIDDEN", "Not allowed");
       if (cur.payment.status !== "unpaid") throw new ApiError("CONFLICT", "There is no unpaid amount on this booking");
@@ -314,6 +335,7 @@ export async function applyStaffAction(user: Staff, id: string, a: StaffBookingA
       to = next;
       if (action === "confirm") {
         if (cur.type !== "temple" && !cur.provider) throw new ApiError("VALIDATION_ERROR", "Assign a Pandit before confirming", { providerId: "Required" });
+        if (cur.provider) await free(cur.provider, cur.startsAt);
         if (a.amount != null && cur.type !== "temple") {
           if (cur.payment.status === "paid") throw new ApiError("CONFLICT", "This booking is already paid; its price can no longer change.");
           set.amount = a.amount; set["payment.status"] = paymentOf(a.amount);
@@ -327,6 +349,7 @@ export async function applyStaffAction(user: Staff, id: string, a: StaffBookingA
           if (!a.day || !a.time) throw new ApiError("VALIDATION_ERROR", "Choose the new date and time", { day: "Required" });
           const at = zonedToUtc(a.day, a.time, cur.timezone);
           if (at <= now) throw new ApiError("VALIDATION_ERROR", "Choose a time in the future", { day: "In the past" });
+          if (cur.provider) await free(cur.provider, at);
           set.startsAt = at;
         }
       }
@@ -335,7 +358,7 @@ export async function applyStaffAction(user: Staff, id: string, a: StaffBookingA
       releaseSlot = !!cur.slot && isActiveBooking(cur.status) && !isActiveBooking(to);
     }
   }
-  if (a.note && a.action !== "message") set.message = a.note;
+  if (a.note && a.action !== "message" && a.action !== "online_session") set.message = a.note;
   set.status = to;
   const entry = { from: cur.status, to, action: a.action, note: a.note, by: actorOf(user), at: now };
   // Money first: a Razorpay-paid booking is refunded through Razorpay before the refund is recorded (§14.1).
@@ -356,16 +379,25 @@ export async function applyStaffAction(user: Staff, id: string, a: StaffBookingA
       updated = await Booking.findOneAndUpdate({ _id: id, status: cur.status, updatedAt: new Date(a.baseUpdatedAt) }, { $set: set, $push: { history: entry } }, { session, returnDocument: "after" }).lean();
       if (!updated) throw new ApiError("CONFLICT", "This booking was changed by someone else. Reload and try again.");
       if (cur.slot && (newSlot || releaseSlot)) await release(cur.slot, session);
+      if (session_ && (await BookingDetails.updateOne({ booking: cur._id }, { $set: session_ }, { session })).matchedCount === 0) {
+        throw new ApiError("NOT_FOUND", "This booking's devotee details are missing, so the session links could not be saved.");
+      }
       if (a.action === "mark_paid") await ledger("charge", session);
       if (a.action === "refund" && (cur.amount ?? 0) > 0) {
         if (rzpRefund) await markEventOnce(`razorpay:${rzpRefund}`, "payment.refunded", session); // its webhook is then a duplicate
         await ledger("refund", session);
       }
     });
+  } catch (e) {
+    if (!rzpRefund) throw e;
+    // Money already went back through Razorpay; its refund webhook records it. Never invite a second refund.
+    console.error(`[bookings] Razorpay refund ${rzpRefund} for ${cur.reference} sent but not recorded yet`, e);
+    throw new ApiError("CONFLICT", `The refund was sent through Razorpay (${rzpRefund}) but could not be recorded yet. It will appear here when Razorpay confirms it. Do not refund again.`);
   } finally {
     await session.endSession();
   }
-  if (a.action !== "assign" && a.action !== "mark_paid") defer(() => notifyBookingUpdate(id, a.note));
+  const emailNote = session_ ? [session_.joinUrl && `Join your online pooja: ${session_.joinUrl}`, session_.recordingUrl && `Recording: ${session_.recordingUrl}`, a.note].filter(Boolean).join("\n") : a.note;
+  if (a.action !== "assign" && a.action !== "mark_paid") defer(() => notifyBookingUpdate(id, emailNote));
   return toView(updated!);
 }
 
@@ -395,10 +427,11 @@ export async function applyCustomerAction(userId: string, id: string, action: Cu
   return toView(updated!);
 }
 
-/** Verified, active Pandits for the assign list, those covering the booking's service first. */
-export async function panditOptions(category: string) {
+/** Verified, active Pandits for the assign list: free ones covering the booking's service first; `problem` says why one cannot take it. */
+export async function panditOptions(b: Pick<BookingView, "id" | "category" | "startsAt" | "durationMinutes">) {
   await connectDB();
   const rows = await Pandit.find(PUBLIC_PANDIT).select("name services coverage.cities").sort({ name: 1 }).limit(500).lean();
-  return rows.map((p) => ({ id: String(p._id), name: p.name, covers: p.services.includes(category), cities: p.coverage?.cities ?? [] }))
-    .sort((x, y) => Number(y.covers) - Number(x.covers));
+  const problems = await panditProblems(rows.map((p) => p._id), new Date(b.startsAt), b.durationMinutes || 60, new mongoose.Types.ObjectId(b.id));
+  return rows.map((p) => ({ id: String(p._id), name: p.name, covers: p.services.includes(b.category), cities: p.coverage?.cities ?? [], problem: problems.get(String(p._id)) ?? null }))
+    .sort((x, y) => Number(!y.problem) - Number(!x.problem) || Number(y.covers) - Number(x.covers));
 }

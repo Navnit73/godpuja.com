@@ -1,5 +1,6 @@
 "use client";
 
+import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -150,12 +151,7 @@ export default function MenuEditor({ menu, pages, pagesTruncated = false, readOn
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   const apply = (next: MenuItemInput[], focusKey?: string) => { setItems(next); setDirty(true); edits.current++; if (focusKey) pendingFocus.current = focusKey; };
   // Rows remount when an item changes level, so focus is restored to the same action (or the row's Edit button

@@ -75,10 +75,19 @@ export default function ServicesPanel({ templeId, services, canWrite }: { temple
       } else setError("Something went wrong.");
     } finally { setBusy(false); }
   }
+  // Server errors for schedule.weekly.N refer to the Nth day that HAS times (empty days are dropped before sending).
+  const weeklyDays = f ? f.weekly.map((v, day) => ({ day, n: splitTimes(v).length })).filter((w) => w.n).map((w) => w.day) : [];
+  const weeklyError = (day: number) => {
+    for (const [k, v] of Object.entries(errs)) {
+      const m = /^schedule\.weekly(?:\.(\d+))?/.exec(k);
+      if (m && (m[1] === undefined ? day === -1 : weeklyDays[Number(m[1])] === day)) return v;
+    }
+    return undefined;
+  };
   async function remove(s: AdminTempleService) {
     if (!confirm(`Delete ${s.name}? A service with bookings cannot be deleted — switch it off instead.`)) return;
     try { await api.delete(`/admin/temple-services/${s.id}`); toast("Service deleted"); router.refresh(); }
-    catch (e) { toast(e instanceof ApiClientError ? e.message : "Could not delete"); }
+    catch (e) { toast(e instanceof ApiClientError ? e.message : "Could not delete", "error"); }
   }
 
   return (
@@ -107,7 +116,7 @@ export default function ServicesPanel({ templeId, services, canWrite }: { temple
         </table>
       )}
 
-      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? "Edit pooja" : "Add pooja"}>
+      <Modal open={!!editing} onClose={() => setEditing(null)} dismissible={false} title={editing?.id ? "Edit pooja" : "Add pooja"}>
         {editing && f && (
           <form onSubmit={(e) => { e.preventDefault(); save(); }} noValidate className="space-y-4">
             {error && <p role="alert" className="alert-error">{error}</p>}
@@ -137,9 +146,10 @@ export default function ServicesPanel({ templeId, services, canWrite }: { temple
 
             <fieldset className="space-y-3 rounded-lg border border-border p-3">
               <legend className="px-1 font-semibold">Schedule (temple local time)</legend>
+              {weeklyError(-1) && <p role="alert" className="text-sm text-danger">{weeklyError(-1)}</p>}
               <Input label="Bookings per time" inputMode="numeric" value={f.capacity} error={errs["schedule.capacity"]} onChange={(e) => set("capacity", e.target.value)} />
               <div className="grid gap-2 sm:grid-cols-2">{WEEKDAYS.map((d, i) => (
-                <Input key={d} label={d} placeholder="e.g. 06:30, 18:00" value={f.weekly[i]} error={Object.entries(errs).find(([k]) => k.startsWith("schedule.weekly"))?.[1]} onChange={(e) => set("weekly", f.weekly.map((x, j) => (j === i ? e.target.value : x)))} />
+                <Input key={d} label={d} placeholder="e.g. 06:30, 18:00" value={f.weekly[i]} error={weeklyError(i)} onChange={(e) => set("weekly", f.weekly.map((x, j) => (j === i ? e.target.value : x)))} />
               ))}</div>
               <p className="label">Blackout dates and festival schedules</p>
               {f.exceptions.map((ex, i) => (

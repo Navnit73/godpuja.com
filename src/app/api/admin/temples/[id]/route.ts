@@ -12,8 +12,8 @@ export const PATCH = handle(async (req, ctx: Ctx) => {
   const id = (await ctx.params).id;
   const { temple, baseUpdatedAt } = updateTempleSchema.parse(await readJson(req));
   const r = await updateTemple(user, id, temple, baseUpdatedAt);
-  await audit(user, "temple.update", { type: "temple", id }, ["profile", ...r.unverified.map((s) => `unverified:${s}`)]);
   invalidatePhase2();
+  await audit(user, "temple.update", { type: "temple", id }, ["profile", ...r.unverified.map((s) => `unverified:${s}`)]);
   return ok(r);
 });
 
@@ -21,7 +21,7 @@ export const DELETE = handle(async (_req, ctx: Ctx) => {
   const user = await requireUser("temples:verify");
   const id = (await ctx.params).id;
   await deleteTemple(user, id);
-  await audit(user, "temple.delete", { type: "temple", id });
   invalidatePhase2();
+  await audit(user, "temple.delete", { type: "temple", id });
   return ok({ deleted: true });
 });

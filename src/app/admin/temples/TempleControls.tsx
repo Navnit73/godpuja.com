@@ -71,7 +71,7 @@ export default function TempleControls({ temple, activeBookings }: { temple: Adm
         <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-saffron-600" checked={f.bookingEnabled} onChange={(e) => setF({ ...f, bookingEnabled: e.target.checked })} /> Accept bookings</label>
       </div>
       {errs.bookingEnabled && <p className="field-error">{errs.bookingEnabled}</p>}
-      <Textarea label="Who handles delivery, support, cancellations and disputes" rows={2} value={f.responsibility} error={errs.bookingResponsibility} hint="Required before bookings open (PRD §6.8)." onChange={(e) => setF({ ...f, responsibility: e.target.value })} />
+      <Textarea label="Who handles delivery, support, cancellations and disputes" rows={2} value={f.responsibility} error={errs.bookingResponsibility} hint="Required before bookings can open." onChange={(e) => setF({ ...f, responsibility: e.target.value })} />
       {closing && activeBookings > 0 && <p role="status" className="alert-error">{activeBookings} active booking(s) stay as they are. Contact those customers if they are affected.</p>}
       <div className="flex flex-wrap justify-between gap-2">
         <Button variant="ghost" onClick={() => setDeleting(true)}>Delete temple</Button>

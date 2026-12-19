@@ -220,24 +220,33 @@ export async function adjustStock(id: string, input: InventoryInput) {
   if (hasVariants && !sku) throw new ApiError("VALIDATION_ERROR", "This product has variants; choose a variant SKU", { sku: "Required" });
   if (!hasVariants && sku && sku !== cur.sku) throw new ApiError("NOT_FOUND", "SKU not found on this product", { sku: "Unknown SKU" });
 
-  let res;
-  if (hasVariants) {
-    const guard = rel ? { $elemMatch: { sku, stock: input.delta < 0 ? { $gte: -input.delta } : { $lte: MAX_STOCK - input.delta } } } : { $elemMatch: { sku } };
-    res = await Product.updateOne({ _id: id, variants: guard }, rel ? { $inc: { "variants.$.stock": input.delta } } : { $set: { "variants.$.stock": input.set } }, { timestamps: false });
-  } else {
-    const filter: Record<string, unknown> = { _id: id };
-    if (rel) filter.stock = input.delta < 0 ? { $gte: -input.delta } : { $lte: MAX_STOCK - input.delta }; // never below 0 or above the cap
-    res = await Product.updateOne(filter, rel ? { $inc: { stock: input.delta } } : { $set: { stock: input.set } }, { timestamps: false });
+  // One transaction: the stock change and its flags commit together, and a checkout touching the same product
+  // meanwhile write-conflicts (retried) instead of leaving inStock/isLowStock computed from an older count.
+  const session = await mongoose.startSession();
+  let p!: Pick<ProductDoc, "stock" | "variants" | "lowStockThreshold">;
+  try {
+    await session.withTransaction(async () => {
+      let res;
+      if (hasVariants) {
+        const guard = rel ? { $elemMatch: { sku, stock: input.delta < 0 ? { $gte: -input.delta } : { $lte: MAX_STOCK - input.delta } } } : { $elemMatch: { sku } };
+        res = await Product.updateOne({ _id: id, variants: guard }, rel ? { $inc: { "variants.$.stock": input.delta } } : { $set: { "variants.$.stock": input.set } }, { session, timestamps: false });
+      } else {
+        const filter: Record<string, unknown> = { _id: id };
+        if (rel) filter.stock = input.delta < 0 ? { $gte: -input.delta } : { $lte: MAX_STOCK - input.delta }; // never below 0 or above the cap
+        res = await Product.updateOne(filter, rel ? { $inc: { stock: input.delta } } : { $set: { stock: input.set } }, { session, timestamps: false });
+      }
+      if (res.matchedCount === 0) {
+        const exists = hasVariants ? await Product.exists({ _id: id, "variants.sku": sku }).session(session) : true;
+        if (!exists) throw new ApiError("NOT_FOUND", "SKU not found on this product", { sku: "Unknown SKU" });
+        throw new ApiError("CONFLICT", "Not enough stock for that change, or it would exceed the maximum");
+      }
+      p = (await Product.findById(id).session(session).select("stock variants lowStockThreshold").lean())!;
+      await Product.updateOne({ _id: id }, { $set: computeStockFlags(p) }, { session, timestamps: false });
+    });
+  } finally {
+    await session.endSession();
   }
-  if (res.matchedCount === 0) {
-    const exists = hasVariants ? await Product.exists({ _id: id, "variants.sku": sku }) : true;
-    if (!exists) throw new ApiError("NOT_FOUND", "SKU not found on this product", { sku: "Unknown SKU" });
-    throw new ApiError("CONFLICT", "Not enough stock for that change, or it would exceed the maximum");
-  }
-  const p = await Product.findById(id).select("stock variants lowStockThreshold").lean();
-  const flags = computeStockFlags(p!);
-  await Product.updateOne({ _id: id }, { $set: flags }, { timestamps: false });
-  return { slug: cur.slug, stock: totalStock(p!), variants: (p!.variants ?? []).map((v) => ({ sku: v.sku, stock: v.stock })), lowStock: isLow(p!) };
+  return { slug: cur.slug, stock: totalStock(p), variants: (p.variants ?? []).map((v) => ({ sku: v.sku, stock: v.stock })), lowStock: isLow(p) };
 }
 
 // ---------- Public (storefront) ----------

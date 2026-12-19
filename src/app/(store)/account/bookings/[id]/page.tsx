@@ -10,6 +10,7 @@ import { requireAccount } from "@/server/auth/guard";
 import { getMyBooking } from "@/server/services/bookings";
 import AccountShell, { Loading } from "../../AccountShell";
 import BookingActions from "./BookingActions";
+import PanditReviewForm from "./PanditReviewForm";
 
 export const metadata: Metadata = { title: "Booking", robots: { index: false, follow: false } };
 
@@ -49,6 +50,23 @@ async function Detail({ params, searchParams }: PageProps<"/account/bookings/[id
           {(t.phone || t.email) && <p className="mt-1">{t.phone && <>Phone: <a className="underline" href={`tel:${t.phone.replace(/[^\d+]/g, "")}`}>{t.phone}</a></>}{t.phone && t.email && " · "}{t.email && <a className="underline" href={`mailto:${t.email}`}>{t.email}</a>}</p>}
           {t.visitorInfo && <p className="mt-2 whitespace-pre-line text-muted">{t.visitorInfo}</p>}
           <a href={directionsUrl({ name: t.name, address: t.address, city: "", lat: t.lat, lng: t.lng })} target="_blank" rel="noopener noreferrer" className="btn-outline btn-sm mt-3">Directions<span className="sr-only"> (opens Google Maps in a new tab)</span></a>
+        </section>
+      )}
+      {b.type === "online" && d && (d.joinUrl || d.recordingUrl) && (
+        <section aria-labelledby="ses" className="panel p-5 text-sm">
+          <h2 id="ses" className="mb-2 font-sans text-lg font-semibold">Online session</h2>
+          <p>Starts {formatInZone(b.startsAt, b.timezone)}. Join a few minutes early.</p>
+          {d.sessionNote && <p className="mt-2 whitespace-pre-line">{d.sessionNote}</p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {d.joinUrl && ["confirmed", "reschedule_requested"].includes(b.status) && <a href={d.joinUrl} target="_blank" rel="noopener noreferrer" className="btn-primary btn-sm">Join the pooja<span className="sr-only"> (opens in a new tab)</span></a>}
+            {d.recordingUrl && <a href={d.recordingUrl} target="_blank" rel="noopener noreferrer" className="btn-outline btn-sm">Watch the recording<span className="sr-only"> (opens in a new tab)</span></a>}
+          </div>
+        </section>
+      )}
+      {b.status === "completed" && b.type !== "temple" && b.providerName && (
+        <section aria-labelledby="rev" className="panel p-5">
+          <h2 id="rev" className="mb-2 font-sans text-lg font-semibold">Review your Pandit</h2>
+          <PanditReviewForm id={b.id} pandit={b.providerName} initial={b.review} />
         </section>
       )}
       {d && (

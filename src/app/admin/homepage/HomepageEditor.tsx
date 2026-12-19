@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
+import { useId, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -131,12 +132,7 @@ export default function HomepageEditor({ initial, categories }: { initial: Admin
   const [picker, setPicker] = useState<{ i: number; list?: [string, number]; altKey: string; key: string } | null>(null);
   const [announce, setAnnounce] = useState("");
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   const commit = (next: HomeSection[]) => { setSections(next); setEdits((n) => n + 1); setErrs({}); setGeneral(null); }; // errors are keyed by position, so they are cleared whenever the list changes
   const patchData = (i: number, patch: Data) => commit(sections.map((s, n) => (n === i ? ({ ...s, data: { ...s.data, ...patch } } as HomeSection) : s)));

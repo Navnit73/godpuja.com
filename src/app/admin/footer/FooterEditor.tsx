@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Field";
@@ -96,12 +97,7 @@ export default function FooterEditor({ initial, pages, pagesTruncated = false }:
   const [busy, setBusy] = useState(false);
   const edits = useRef(0); // bumped on every change; a save only clears "dirty" if nothing changed while it was in flight
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   const change = (patch: Partial<FooterInput>) => { setF((s) => ({ ...s, ...patch })); setDirty(true); edits.current++; };
   const setColumn = (i: number, patch: Partial<Column>) => change({ columns: set(f.columns, i, patch) });
@@ -190,7 +186,7 @@ export default function FooterEditor({ initial, pages, pagesTruncated = false }:
         <Button variant="outline" onClick={() => change({ social: [...f.social, { id: newId(), platform: "facebook", url: "", enabled: true }] })}>Add social link</Button>
       </Section>
 
-      <Section title="Newsletter" hint="Shows an email sign-up box. Addresses are collected on the server; sending emails comes later.">
+      <Section title="Newsletter" hint="Shows an email sign-up box. Sign-ups are saved so you can email subscribers.">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.newsletter.enabled} onChange={(ev) => change({ newsletter: { ...f.newsletter, enabled: ev.target.checked } })} /> Show newsletter sign-up</label>
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="Heading" value={f.newsletter.heading} error={e("newsletter.heading")} maxLength={80} onChange={(ev) => change({ newsletter: { ...f.newsletter, heading: ev.target.value } })} />

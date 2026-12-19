@@ -39,11 +39,12 @@ const dupPath = (err: unknown): never => {
 };
 
 /** Flat list in tree order (by path) with product counts from one aggregation. */
-export async function listCategories(): Promise<CategoryListItem[]> {
+export async function listCategories({ counts: withCounts = false } = {}): Promise<CategoryListItem[]> {
   await connectDB();
   const [rows, counts] = await Promise.all([
     Category.find().sort({ path: 1 }).lean(),
-    Product.aggregate<{ _id: mongoose.Types.ObjectId; n: number }>([{ $match: { category: { $ne: null } } }, { $group: { _id: "$category", n: { $sum: 1 } } }]),
+    // Only the categories list shows counts; dropdowns skip the product scan.
+    withCounts ? Product.aggregate<{ _id: mongoose.Types.ObjectId; n: number }>([{ $match: { category: { $ne: null } } }, { $group: { _id: "$category", n: { $sum: 1 } } }]) : [],
   ]);
   const byCat = new Map(counts.map((c) => [String(c._id), c.n]));
   return rows.map((c) => ({

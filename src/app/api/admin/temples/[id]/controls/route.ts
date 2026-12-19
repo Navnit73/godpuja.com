@@ -10,7 +10,7 @@ export const PUT = handle(async (req, ctx: RouteContext<"/api/admin/temples/[id]
   const user = await requireUser("temples:verify");
   const id = (await ctx.params).id;
   const t = await setTempleControls(user, id, templeControlSchema.parse(await readJson(req)));
-  await audit(user, "temple.controls", { type: "temple", id }, [`status:${t.status}`, `verification:${t.verification.status}`, `booking:${t.bookingEnabled}`]);
   invalidatePhase2();
+  await audit(user, "temple.controls", { type: "temple", id }, [`status:${t.status}`, `verification:${t.verification.status}`, `booking:${t.bookingEnabled}`]);
   return ok(t);
 });

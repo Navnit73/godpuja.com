@@ -8,7 +8,7 @@ import { campaignInputSchema } from "@/lib/validation/donations";
 export const POST = handle(async (req) => {
   const user = await requireUser("donations:write");
   const id = await saveCampaign(null, campaignInputSchema.parse(await readJson(req)));
-  await audit(user, "campaign.create", { type: "campaign", id });
   invalidatePhase2();
+  await audit(user, "campaign.create", { type: "campaign", id });
   return ok({ id }, { status: 201 });
 });

@@ -1,8 +1,9 @@
 "use client";
 
+import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Field";
@@ -32,12 +33,7 @@ export default function SeoClient({ settings, redirects, q }: Props) {
   const [rErrs, setRErrs] = useState<Record<string, string>>({});
   const [del, setDel] = useState<RedirectItem | null>(null);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   const set = (patch: Partial<SeoSettings>) => { setF((s) => ({ ...s, ...patch })); setDirty(true); edits.current++; };
 

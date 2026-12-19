@@ -94,7 +94,7 @@ export default function CouponsClient({ initial }: { initial: AdminCoupon[] }) {
         )}
       </div>
 
-      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? "Edit coupon" : "Add coupon"}>
+      <Modal open={!!editing} onClose={() => setEditing(null)} dismissible={false} title={editing?.id ? "Edit coupon" : "Add coupon"}>
         {editing && f && (
           <form onSubmit={(e) => { e.preventDefault(); save(); }} noValidate className="space-y-4">
             {error && <p role="alert" className="alert-error">{error}</p>}

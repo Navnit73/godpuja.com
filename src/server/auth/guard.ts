@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { ApiError } from "../api";
 import { connectDB } from "../db";
@@ -26,7 +27,8 @@ export async function userFromRequest(req: Request) {
 }
 
 /** Current user from cookie session + DB (never trusts the JWT role). Null if signed out/revoked. */
-export const currentUser = async () => resolveUser(await getSession());
+// cache(): layout + page + children share one DB lookup per request render.
+export const currentUser = cache(async () => resolveUser(await getSession()));
 
 /** Authoritative check for route handlers: valid session, active user, permission held. */
 export async function requireUser(permission?: Permission) {

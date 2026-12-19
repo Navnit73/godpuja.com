@@ -7,6 +7,8 @@ import { Media, type MediaDoc } from "../models/Media";
 import { Homepage } from "../models/Homepage";
 import { Page } from "../models/Page";
 import { Product } from "../models/Product";
+import { Vidhi } from "../models/Vidhi";
+import { Devotional } from "../models/Devotional";
 import { Settings } from "../models/Settings";
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -69,16 +71,19 @@ export async function deleteMedia(id: string) {
   const m = await Media.findById(id).lean();
   if (!m) throw new ApiError("NOT_FOUND", "Image not found");
   const url = m.url;
-  const [product, category, page, home, settings] = await Promise.all([
+  const usedIn = { $or: [{ coverImageUrl: url }, { "seo.ogImage": url }] };
+  const [product, category, page, home, settings, vidhi, devotional] = await Promise.all([
     Product.exists({ $or: [{ "images.url": url }, { "seo.ogImage": url }] }),
     Category.exists({ $or: [{ "image.url": url }, { "seo.ogImage": url }] }),
     Page.exists({ $or: [{ "sections.data.imageUrl": url }, { coverImageUrl: url }, { "seo.ogImage": url }] }),
     Homepage.findOne({ key: "main" }).select("sections").lean(),
     Settings.exists({ $or: [{ defaultOgImage: url }, { logoUrl: url }] }),
+    Vidhi.exists(usedIn),
+    Devotional.exists(usedIn),
   ]);
   const inHome = !!home && JSON.stringify(home.sections ?? []).includes(JSON.stringify(url).slice(1, -1));
-  if (product || category || page || inHome || settings) {
-    throw new ApiError("CONFLICT", "This image is used by a product, category, page, the homepage or the SEO settings. Remove it there first.");
+  if (product || category || page || inHome || settings || vidhi || devotional) {
+    throw new ApiError("CONFLICT", "This image is used by a product, category, page, pooja vidhi, aarti/mantra, the homepage or the SEO settings. Remove it there first.");
   }
   // Claim the record first (atomic), then remove the file. Two concurrent deletes cannot both reach storage, and a
   // failed storage call restores the record instead of leaving a library entry that points at a deleted file.

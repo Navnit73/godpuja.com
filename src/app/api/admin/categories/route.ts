@@ -6,7 +6,7 @@ import { categoryInputSchema } from "@/lib/validation/catalog";
 
 export const GET = handle(async () => {
   await requireUser("categories:write");
-  return ok(await listCategories());
+  return ok(await listCategories({ counts: true }));
 });
 
 export const POST = handle(async (req) => {

@@ -24,7 +24,7 @@ export const defaultSeoSettings: SeoSettings = {
 };
 
 /** Paths that can never be redirect sources (app internals) — redirecting them would break the site or the admin. */
-const BLOCKED = /^\/(?:api|admin|_next|login|preview|order)(?:\/|$)/;
+const BLOCKED = /^\/(?:api|admin|_next|login|logout|register|preview|order|account|cart|checkout|forgot-password|reset-password|verify-email)(?:\/|$)/;
 const PATH = /^\/(?!\/)[^\s\\?#]{0,399}$/;
 export const normalisePath = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p).toLowerCase();
 

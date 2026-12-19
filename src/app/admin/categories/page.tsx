@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Categories" };
 export default async function CategoriesList() {
   const user = await currentUser();
   if (!user || !can(user.role, "categories:write")) return <Forbidden />;
-  const cats = await listCategories();
+  const cats = await listCategories({ counts: true });
   return (
     <>
       <PageHeader title="Categories" description="Organise products into categories and subcategories (up to 3 levels). Each gets its own URL."

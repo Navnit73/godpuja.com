@@ -9,7 +9,7 @@ export const POST = handle(async (req, ctx: RouteContext<"/api/admin/temples/[id
   const user = await requireUser("temples:write");
   const id = (await ctx.params).id;
   const s = await createTempleService(user, id, templeServiceInputSchema.parse(await readJson(req)));
-  await audit(user, "temple_service.create", { type: "temple_service", id: s.id }, [`temple:${id}`]);
   invalidatePhase2();
+  await audit(user, "temple_service.create", { type: "temple_service", id: s.id }, [`temple:${id}`]);
   return ok(s, { status: 201 });
 });

@@ -1,7 +1,8 @@
 "use client";
 
+import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
@@ -82,12 +83,7 @@ export default function ThemeEditor({ initial }: { initial: AdminThemeSettings }
   const [busy, setBusy] = useState(false);
   const edits = useRef(0);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   const set = (patch: Partial<StoreTheme>) => {
     setF((prev) => ({ ...prev, ...patch }));
@@ -187,8 +183,8 @@ export default function ThemeEditor({ initial }: { initial: AdminThemeSettings }
             <p className="text-sm text-muted">Controls CTA buttons, links, active states, focus rings and dark header/footer panels.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <ColorField label="CTA fill" hint="Add to cart, Checkout, Pay" value={f.cta} error={errs.cta} onChange={(v) => set({ cta: v })} />
-            <ColorField label="CTA text" hint="Text on CTA buttons (>= 4.5:1)" value={f.ctaForeground} error={errs.ctaForeground} onChange={(v) => set({ ctaForeground: v })} />
+            <ColorField label="Main button colour" hint="Add to cart, Checkout, Pay" value={f.cta} error={errs.cta} onChange={(v) => set({ cta: v })} />
+            <ColorField label="Main button text colour" hint="Must stand out clearly against the button colour" value={f.ctaForeground} error={errs.ctaForeground} onChange={(v) => set({ ctaForeground: v })} />
             <ColorField label="Primary brand" hint="Links, outline buttons, active chips" value={f.primary} error={errs.primary} onChange={(v) => set({ primary: v })} />
             <ColorField label="Primary text" hint="Text on primary-filled chips & buttons" value={f.primaryForeground} error={errs.primaryForeground} onChange={(v) => set({ primaryForeground: v })} />
             <ColorField label="Focus accent" hint="Keyboard focus ring & highlights (>= 3:1)" value={f.accent} error={errs.accent} onChange={(v) => set({ accent: v })} />

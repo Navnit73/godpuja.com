@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- admin thumbnail of a remote image */
-import { useEffect, useRef, useState } from "react";
+import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ImagePicker from "@/components/admin/ImagePicker";
@@ -29,12 +30,7 @@ export default function CategoryForm({ category, all }: { category: AdminCategor
   const [pick, setPick] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   const change = (patch: Partial<CategoryInput>) => { setF((s) => ({ ...s, ...patch })); setDirty(true); edits.current++; };
   // A category cannot be moved under itself or its own descendants; the server re-checks depth.

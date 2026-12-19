@@ -13,7 +13,7 @@ export const PATCH = handle(async (req, ctx: RouteContext<"/api/admin/donations/
   const id = (await ctx.params).id;
   const { campaign, baseUpdatedAt } = body.parse(await readJson(req));
   await saveCampaign(id, campaign, baseUpdatedAt);
-  await audit(user, "campaign.update", { type: "campaign", id });
   invalidatePhase2();
+  await audit(user, "campaign.update", { type: "campaign", id });
   return ok({ id });
 });

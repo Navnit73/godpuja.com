@@ -9,6 +9,9 @@ import { api } from "@/lib/api";
 import Icon, { type IconName } from "./icons";
 import { BREADCRUMB_LABELS, NAV_GROUPS, type NavGroup } from "./nav";
 
+const NO_PAGE = new Set(["services"]);
+const VIEW_ONLY = new Set(["orders", "bookings"]);
+
 type Props = {
   user: { name: string; role: string };
   items: { label: string; href: string; icon: IconName; group: NavGroup }[];
@@ -45,8 +48,9 @@ export default function AdminFrame({ user, items, children }: Props) {
   const isActive = (href: string) => (href === "/admin" ? pathname === href : pathname.startsWith(href));
   const segments = pathname.split("/").filter(Boolean);
   const crumbs = segments.map((seg, i) => ({
-    href: "/" + segments.slice(0, i + 1).join("/"),
-    label: BREADCRUMB_LABELS[seg] ?? (/^[a-f0-9]{24}$/.test(seg) ? "Edit" : seg.charAt(0).toUpperCase() + seg.slice(1)),
+    // Path segments with no page of their own (e.g. /temples/[id]/services) render as text, not a dead link.
+    href: NO_PAGE.has(seg) ? null : "/" + segments.slice(0, i + 1).join("/"),
+    label: BREADCRUMB_LABELS[seg] ?? (/^[a-f0-9]{24}$/.test(seg) ? (VIEW_ONLY.has(segments[i - 1] ?? "") ? "Details" : "Edit") : seg.charAt(0).toUpperCase() + seg.slice(1)),
   }));
 
   async function logout() {
@@ -136,10 +140,11 @@ export default function AdminFrame({ user, items, children }: Props) {
             <nav aria-label="Breadcrumb" className="min-w-0 flex-1 truncate text-sm text-muted">
               <ol className="flex items-center gap-1">
                 {crumbs.map((c, i) => (
-                  <li key={c.href} className="flex items-center gap-1">
+                  <li key={i} className="flex items-center gap-1">
                     {i > 0 && <Icon name="chevron" className="h-3.5 w-3.5 text-sandal-400" />}
                     {i === crumbs.length - 1
                       ? <span aria-current="page" className="font-semibold text-foreground">{c.label}</span>
+                      : !c.href ? <span className="px-1">{c.label}</span>
                       : <Link href={c.href} className="rounded px-1 hover:text-primary">{c.label}</Link>}
                   </li>
                 ))}

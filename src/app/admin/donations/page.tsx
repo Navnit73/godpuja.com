@@ -10,6 +10,7 @@ import { currentUser } from "@/server/auth/guard";
 import { can } from "@/server/auth/permissions";
 import { DONATION_STATUS_LABEL, listDonationsAdmin, listRecipients } from "@/server/services/donations";
 import ReconcileButton from "./ReconcileButton";
+import { getDonationTotals } from "@/server/public/donation-totals";
 
 export const metadata: Metadata = { title: "Donations" };
 
@@ -22,7 +23,7 @@ export default async function DonationsAdmin({ searchParams }: PageProps<"/admin
   const recipient = typeof raw.recipient === "string" && /^[a-f0-9]{24}$/.test(raw.recipient) ? raw.recipient : undefined;
   const p = Number(raw.page);
   const page = Number.isInteger(p) && p >= 1 && p <= 1000 ? p : 1;
-  const [r, recipients] = await Promise.all([listDonationsAdmin({ status, recipient, page }), listRecipients()]);
+  const [r, totals, recipients] = await Promise.all([listDonationsAdmin({ status, recipient, page }), getDonationTotals(status, recipient), listRecipients()]);
   const canWrite = can(user.role, "donations:write");
   const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(recipient ? { recipient } : {}) });
   return (
@@ -38,9 +39,9 @@ export default async function DonationsAdmin({ searchParams }: PageProps<"/admin
         <div><label htmlFor="recipient" className="label">Recipient</label><select id="recipient" name="recipient" defaultValue={recipient ?? ""} className="input"><option value="">All</option>{recipients.map((x) => <option key={x.id} value={x.id}>{x.legalName}</option>)}</select></div>
         <button type="submit" className="btn-outline h-10">Filter</button>
       </form>
-      {r.totals.length > 0 && (
+      {totals.length > 0 && (
         <ul className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {r.totals.map((t) => (
+          {totals.map((t) => (
             <li key={`${t.status}-${t.currency}`} className="stat-card">
               <p className="text-xs text-muted">{DONATION_STATUS_LABEL[t.status]} · {t.count}</p>
               <p className="text-lg font-semibold">{formatMoney(t.gross, t.currency)}</p>
@@ -62,7 +63,7 @@ export default async function DonationsAdmin({ searchParams }: PageProps<"/admin
                 <td className="whitespace-nowrap">{formatMoney(d.amount, d.currency)}{d.fee > 0 && <span className="block text-xs text-muted">net {formatMoney(d.net, d.currency)}</span>}</td>
                 <td className="text-sm">{d.donorReference || "—"}{d.receiptNumber && <span className="block text-xs text-muted">Receipt {d.receiptNumber}</span>}</td>
                 <td>{d.statusLabel}</td>
-                <td className="text-right">{canWrite && <ReconcileButton id={d.id} status={d.status} updatedAt={d.updatedAt} reference={d.reference} />}</td>
+                <td className="text-right">{canWrite && <ReconcileButton key={d.updatedAt} id={d.id} status={d.status} updatedAt={d.updatedAt} reference={d.reference} />}</td>
               </tr>
             ))}</tbody>
           </table>

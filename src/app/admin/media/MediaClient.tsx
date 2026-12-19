@@ -26,17 +26,19 @@ export default function MediaClient({ initial, configured, page, pages, total }:
     if (!files.length) return;
     setError(null); setBusy(true);
     let done = 0;
+    const failed: string[] = []; // every failure is listed, not just the last one
     for (const file of files) {
-      if (file.size > MAX) { setError(`${file.name} is larger than 5 MB.`); continue; }
+      if (file.size > MAX) { failed.push(`${file.name} is larger than 5 MB.`); continue; }
       try {
         const form = new FormData(); form.set("file", file);
         const res = await fetch("/api/admin/media", { method: "POST", body: form, credentials: "same-origin" });
         const json = await res.json().catch(() => null);
-        if (!res.ok) { setError(`${file.name}: ${json?.error?.fields?.file ?? json?.error?.message ?? "upload failed"}`); continue; }
+        if (!res.ok) { failed.push(`${file.name}: ${json?.error?.fields?.file ?? json?.error?.message ?? "upload failed"}`); continue; }
         done++;
-      } catch { setError(`${file.name}: upload failed`); }
+      } catch { failed.push(`${file.name}: upload failed`); }
     }
     setBusy(false);
+    if (failed.length) setError(failed.join("\n"));
     if (done) { toast(done === 1 ? "Image uploaded" : `${done} images uploaded`); router.refresh(); }
   }
 
@@ -57,8 +59,8 @@ export default function MediaClient({ initial, configured, page, pages, total }:
 
   return (
     <div className="space-y-4">
-      {!configured && <p role="status" className="alert-error">Image storage is not configured yet, so uploads are disabled. Add the CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET environment variables and restart. You can still paste image URLs into products and categories.</p>}
-      {error && <p role="alert" className="alert-error">{error}</p>}
+      {!configured && <p role="status" className="alert-error">Image storage is not configured yet, so uploads are disabled. Ask your developer to connect image storage (Cloudinary). You can still paste image URLs into products and categories.</p>}
+      {error && <p role="alert" className="alert-error whitespace-pre-line">{error}</p>}
       <div className="card p-4">
         <label htmlFor="media-file" className="label">Upload images</label>
         <input id="media-file" type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp" disabled={!configured || busy} onChange={upload} className="block text-sm" />

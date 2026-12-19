@@ -82,5 +82,7 @@ const donationSchema = new mongoose.Schema(
 donationSchema.index({ user: 1, createdAt: -1 });
 donationSchema.index({ recipient: 1, createdAt: -1 });
 donationSchema.index({ status: 1, createdAt: -1 });
+donationSchema.index({ createdAt: -1 });
+donationSchema.index({ campaign: 1, status: 1 });
 if (process.env.NODE_ENV !== "production") delete mongoose.models.Donation;
 export const Donation: Model<DonationDoc> = (mongoose.models.Donation as Model<DonationDoc>) || mongoose.model<DonationDoc>("Donation", donationSchema as never);

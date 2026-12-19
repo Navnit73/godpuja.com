@@ -91,6 +91,8 @@ productSchema.index({ isLowStock: 1, updatedAt: -1, _id: -1 });
 productSchema.index({ "variants.sku": 1 }, { unique: true, partialFilterExpression: { "variants.sku": { $type: "string" } } });
 productSchema.index({ name: "text", shortDescription: "text", brand: "text" }, { weights: { name: 5, brand: 2, shortDescription: 1 } });
 productSchema.index({ updatedAt: -1, _id: -1 });
+productSchema.index({ category: 1 });
+productSchema.index({ name: 1, _id: 1 });
 
 export type ProductDoc = Omit<InferSchemaType<typeof productSchema>, "variants"> & {
   _id: mongoose.Types.ObjectId; createdAt: Date; updatedAt: Date;

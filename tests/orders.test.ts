@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 process.env.PAYMENT_WEBHOOK_SECRET = "test-webhook-secret-0123456789";
 
 import { connectDB } from "@/server/db";
+import { env } from "@/server/env";
 import { flushNotifications } from "@/server/services/notifications";
 import { Category } from "@/server/models/Category";
 import { Counter } from "@/server/models/Counter";
@@ -644,7 +645,8 @@ describe("orders (godpuja_test)", () => {
       expect((await q({ q: "beta" })).total).toBe(1);
       expect((await q({ q: ".*" })).total).toBe(0); // regex characters are escaped
       expect((await q({ limit: 1 })).pages).toBe(2);
-      const today = new Date().toISOString().slice(0, 10);
+      // "today" in the admin time zone the filter uses, not UTC (they differ 18:30–24:00 UTC for IST)
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: env().ADMIN_TIMEZONE }).format(new Date());
       expect((await q({ from: today, to: today })).total).toBe(2);
       expect((await q({ from: "2000-01-01", to: "2000-01-02" })).total).toBe(0);
       const item = (await q()).items[0];

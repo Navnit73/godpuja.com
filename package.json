@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "seed:admin": "tsx scripts/seed-admin.ts",
     "migrate:stage12": "tsx scripts/migrate-stage12.ts",
     "migrate:stage14": "tsx scripts/migrate-stage14.ts",

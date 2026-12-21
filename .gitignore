@@ -40,3 +40,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 !.env.example
+
+# private VPS access/deploy guide and local Claude instructions (contain server details and credentials)
+OVH-VPS-SSH-Guide.md
+CLAUDE.local.md

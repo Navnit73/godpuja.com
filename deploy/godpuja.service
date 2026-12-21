@@ -1,0 +1,20 @@
+# /etc/systemd/system/godpuja.service
+[Unit]
+Description=godpuja.com (Next.js)
+After=network.target mongod.service
+Wants=mongod.service
+
+[Service]
+User=godpuja
+Group=godpuja
+WorkingDirectory=/srv/apps/godpuja/current
+Environment=NODE_ENV=production
+ExecStart=/srv/apps/godpuja/current/node_modules/.bin/next start -H 127.0.0.1 -p 3001
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

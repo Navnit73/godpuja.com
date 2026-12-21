@@ -1,0 +1,65 @@
+name: CI/CD
+
+# Every push and PR: lint, typecheck, tests (against a throwaway MongoDB).
+# Push to main (after CI passes): deploy to the OVH VPS — see deploy/remote-deploy.sh.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27017/godpuja_test
+      AUTH_SECRET: ci-only-auth-secret-not-used-anywhere-else
+      SITE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Start MongoDB (single-node replica set — the app uses transactions)
+        run: |
+          docker run -d --name mongo -p 27017:27017 mongo:8 --replSet rs0 --bind_ip_all
+          timeout 90 bash -c 'until docker exec mongo mongosh --quiet --eval "db.runCommand({ping:1})" >/dev/null 2>&1; do sleep 1; done'
+          docker exec mongo mongosh --quiet --eval "rs.initiate({_id:'rs0',members:[{_id:0,host:'127.0.0.1:27017'}]})"
+          timeout 60 bash -c 'until docker exec mongo mongosh --quiet --eval "quit(db.hello().isWritablePrimary ? 0 : 1)"; do sleep 1; done'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+  deploy:
+    needs: ci
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://godpuja.com
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    env:
+      TARGET: godpuja@${{ secrets.VPS_HOST }}
+      RELEASE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: SSH setup
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Upload release
+        run: |
+          rsync -az --delete --exclude .git --exclude node_modules --exclude .next --exclude '.env*' \
+            ./ "$TARGET:/srv/apps/godpuja/releases/$RELEASE/"
+      - name: Build, switch, health check (rolls back on failure)
+        run: ssh "$TARGET" "bash /srv/apps/godpuja/releases/$RELEASE/deploy/remote-deploy.sh $RELEASE"
